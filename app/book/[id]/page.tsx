@@ -13,10 +13,11 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import toast from 'react-hot-toast';
 import api from '@/lib/axios';
+import Footer from '@/components/footer/Footer';
 
 // --- Configuration ---
 // In a real app, use your environment variable: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_51SDm9l2KylHI1g5Fb3IhVp6qznRvMoPnwdgV6M4ATj42SNzY3zVa0zG8AiOcC8bWJEqRbP1pvyV5KsEmKcUZNQmC00G0THwGVG');
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
 
 // --- Components ---
 
@@ -183,7 +184,7 @@ export default function CheckoutPage() {
     const { id } = useParams();
     const searchParams = useSearchParams();
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
 
     // Query Params
     const checkInParam = searchParams.get('checkIn');
@@ -199,6 +200,18 @@ export default function CheckoutPage() {
 
     // In a real app, fetch the PaymentIntent client secret from your backend
     useEffect(() => {
+        // 1. Wait for Auth
+        if (authLoading) return;
+
+        // 2. Auth Check
+        if (!user) {
+            toast.error("Please log in to complete your booking.");
+            // Redirect to Login, but remember to come back here
+            const currentPath = `/book/${id}?${searchParams.toString()}`;
+            router.push(`/login?redirect=${encodeURIComponent(currentPath)}`);
+            return;
+        }
+
         if (!checkInParam || !checkOutParam) {
             toast.error("Invalid dates.");
             router.push(`/listings/${id}`);
@@ -208,7 +221,16 @@ export default function CheckoutPage() {
             try {
                 // 1. Fetch Listing Details (for UI)
                 const listingRes = await api.get(`/listings/${id}`);
-                setListing(listingRes.data.listing);
+                const listingData = listingRes.data.listing;
+
+                const ownerId = typeof listingData.owner === 'object' ? listingData.owner._id : listingData.owner;
+                if (user._id === ownerId) {
+                    toast.error("You cannot book your own sanctuary.");
+                    router.push(`/listings/${id}`);
+                    return;
+                }
+
+                setListing(listingData);
 
                 // 2. Initiate Booking (Get Payment Intent)
                 const bookingRes = await api.post(`/bookings/initiate/${id}`, {
@@ -241,7 +263,7 @@ export default function CheckoutPage() {
                 initializeBooking();
             }
         }
-    }, [id, user, checkInParam, checkOutParam]);
+    }, [id, user, authLoading, checkInParam, checkOutParam, router, searchParams]);
 
     const calculateBreakdown = () => {
         if (!listing || !checkInParam || !checkOutParam) return { nights: 0, subtotal: 0, serviceFee: 0, total: 0 };
@@ -255,8 +277,15 @@ export default function CheckoutPage() {
 
     const breakdown = calculateBreakdown();
 
-    if (loading) return <div className="h-screen flex items-center justify-center bg-[#FAFAFA]"><Loader2 className="animate-spin w-8 h-8 text-goldAccent" /></div>;
-    if (error) return <div className="h-screen flex flex-col items-center justify-center"><h2 className="text-xl font-serif text-deepNavy mb-4">Unable to proceed</h2><p className="text-red-500 mb-4">{error}</p><button onClick={() => router.back()} className="underline">Go Back</button></div>;
+    if (authLoading || loading) return <div className="h-screen flex items-center justify-center bg-[#FAFAFA]"><Loader2 className="animate-spin w-8 h-8 text-goldAccent" /></div>;
+
+    if (error) return (
+        <div className="h-screen flex flex-col items-center justify-center">
+            <h2 className="text-xl font-serif text-deepNavy mb-4">Unable to proceed</h2>
+            <p className="text-red-500 mb-4">{error}</p>
+            <button onClick={() => router.back()} className="underline">Go Back</button>
+        </div>
+    )
 
     // Appearance customization for Stripe Elements to match Roam theme
     const appearance = {
@@ -347,16 +376,7 @@ export default function CheckoutPage() {
                 </div>
             </main>
 
-            {/* Footer */}
-            <footer className="bg-deepNavy text-white py-8 mt-20">
-                <div className="container mx-auto px-6 lg:px-12 flex justify-between items-center text-xs text-gray-400">
-                    <p>&copy; 2023 Roam Travel Inc.</p>
-                    <div className="flex gap-4">
-                        <i className="fa-brands fa-stripe text-2xl text-white opacity-50"></i>
-                    </div>
-                </div>
-            </footer>
-
+            <Footer variant='minimal' />
         </div>
     );
 }

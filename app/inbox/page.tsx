@@ -3,10 +3,14 @@
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/axios';
 import { User } from '@/types';
-import { ArrowLeft, Info, MoreVertical, Paperclip, Phone, Search, Send, Smile } from 'lucide-react';
+import { ArrowLeft, Info, MoreVertical, Paperclip, Phone, Search, Send, Smile, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { useSearchParams } from 'next/navigation';
 import React, { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { io, Socket } from 'socket.io-client';
+
+const Picker = dynamic(() => import('emoji-picker-react'), { ssr: false });
 
 interface Message {
     _id: string;
@@ -17,7 +21,10 @@ interface Message {
 }
 
 interface Conversation {
-    user: User;
+    user: {
+        _id: string;
+        username: string;
+    };
     lastMessage: string;
     timestamp: string;
 }
@@ -28,6 +35,7 @@ const SOCKET_URL = "http://localhost:8080";
 export default function InboxPage() {
     // --- State ---
     const { user: currentUser } = useAuth();
+    const searchParams = useSearchParams();
     const [socket, setSocket] = useState<Socket | null>(null);
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [messages, setMessages] = useState<Message[]>([]);
@@ -35,8 +43,11 @@ export default function InboxPage() {
     const [newMessage, setNewMessage] = useState("");
     const [isLoading, setIsLoading] = useState(true);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const emojiPickerRef = useRef<HTMLDivElement>(null);
 
     // --- 1. Initialization & Socket Connection ---
     useEffect(() => {
@@ -88,7 +99,28 @@ export default function InboxPage() {
         if (currentUser) fetchConversations();
     }, [currentUser]);
 
-    // --- 4. Fetch Chat History (Main Window) ---
+    useEffect(() => {
+        const targetUserId = searchParams.get('userId');
+
+        if (targetUserId && currentUser && !isLoading) {
+            // Check if conversation exists
+            const existingConv = conversations.find(c => c.user._id === targetUserId);
+
+            if (existingConv) {
+                setSelectedUser(existingConv.user as User);
+            } else {
+                // If new conversation, fetch user details to display blank chat
+                api.get(`/users/${targetUserId}`)
+                    .then(res => {
+                        setSelectedUser(res.data);
+                        // On mobile, close sidebar to show chat
+                        if (window.innerWidth < 768) setIsSidebarOpen(false);
+                    })
+                    .catch(() => toast.error("User not found"));
+            }
+        }
+    }, [searchParams, currentUser, conversations, isLoading]);
+
     useEffect(() => {
         if (!selectedUser) return;
 
@@ -119,18 +151,53 @@ export default function InboxPage() {
         const messagePayload = {
             sender: currentUser._id,
             recipient: selectedUser._id,
+            senderName: currentUser.username,
             content: newMessage,
             createdAt: new Date().toISOString()
         };
 
         socket.emit('send_message', messagePayload);
 
-        setMessages((prev) => [...prev, { ...messagePayload, _id: Date.now().toString() }]);
+        setMessages((prev) => [...prev, {
+            _id: Date.now().toString(),
+            sender: currentUser._id,
+            recipient: selectedUser._id,
+            content: newMessage,
+            createdAt: new Date().toISOString()
+        }]);
+
         setNewMessage("");
         scrollToBottom();
-
-        fetchConversations();
+        setTimeout(fetchConversations, 500);
     };
+
+    const onEmojiClick = (emojiObject: any) => {
+        setNewMessage(prev => prev + emojiObject.emoji);
+        inputRef.current?.focus();
+    };
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (
+                emojiPickerRef.current &&
+                !emojiPickerRef.current.contains(event.target as Node) &&
+                inputRef.current &&
+                !inputRef.current.contains(event.target as Node)
+            ) {
+                setShowEmojiPicker(false);
+            }
+        };
+
+        if (showEmojiPicker) {
+            document.addEventListener('mousedown', handleClickOutside);
+        } else {
+            document.removeEventListener('mousedown', handleClickOutside);
+        }
+
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, [showEmojiPicker]);
 
     const formatTime = (isoString: string) => {
         const date = new Date(isoString);
@@ -139,32 +206,29 @@ export default function InboxPage() {
 
     // --- Render ---
     return (
-        <div className="flex h-screen bg-[#FAFAFA] font-sans text-deepNavy overflow-hidden selection:bg-goldAccent selection:text-white">
+        <div className="flex h-screen pt-20 bg-[#FAFAFA] font-sans text-deepNavy overflow-hidden">
 
             {/* --- Sidebar (Conversations) --- */}
             <aside className={`
-        fixed inset-y-0 left-0 z-30 w-full md:w-1/3 lg:w-1/4 bg-white border-r border-gray-200 flex flex-col transition-transform duration-300
-        ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-      `}>
+                bg-white border-r border-gray-200 flex flex-col transition-transform duration-300 z-30
+                fixed inset-y-0 left-0 w-full pt-20 md:pt-0
+                ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+                md:relative md:translate-x-0 md:w-1/3 lg:w-1/4
+            `}>
 
                 {/* Header */}
                 <div className="h-20 flex items-center px-6 border-b border-gray-100 shrink-0">
-                    <a href="/" className="font-serif text-2xl font-bold tracking-wider hover:text-goldAccent transition-colors">
-                        StayNest<span className="text-goldAccent">.</span>
-                    </a>
-                </div>
+                    <span className="font-serif text-2xl font-bold tracking-wider">Inbox</span>
 
-                {/* Search */}
-                <div className="p-4 border-b border-gray-100 bg-[#FAFAFA]/50">
-                    <div className="relative">
-                        <Search />
-                        <input
-                            type="text"
-                            placeholder="Search messages..."
-                            className="w-full bg-white border border-gray-200 rounded-full py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-deepNavy transition-colors"
-                        />
-                    </div>
+                    {/* MOBILE CLOSE BUTTON (Fix for trapped user) */}
+                    <button
+                        onClick={() => setIsSidebarOpen(false)}
+                        className="md:hidden ml-auto p-2 text-gray-500 hover:text-deepNavy"
+                    >
+                        <X size={24} />
+                    </button>
                 </div>
+               
 
                 {/* List */}
                 <div className="flex-1 overflow-y-auto no-scrollbar">
@@ -176,7 +240,7 @@ export default function InboxPage() {
                         conversations.map((conv) => (
                             <div
                                 key={conv.user._id}
-                                onClick={() => setSelectedUser(conv.user)}
+                                onClick={() => setSelectedUser(conv.user as User)}
                                 className={`p-4 border-b border-gray-50 hover:bg-gray-50 cursor-pointer transition-all flex gap-4 ${selectedUser?._id === conv.user._id ? 'bg-[#F4ECD8]/30 border-l-4 border-l-goldAccent' : 'border-l-4 border-l-transparent'}`}
                             >
                                 {/* Avatar */}
@@ -265,29 +329,46 @@ export default function InboxPage() {
                             <div ref={messagesEndRef} />
                         </div>
 
-                        {/* Input Area */}
-                        <div className="bg-white border-t border-gray-200 p-4 md:p-6 shrink-0">
-                            <form onSubmit={handleSendMessage} className="flex gap-4 items-end max-w-4xl mx-auto">
-                                <button type="button" className="text-[#6A6A6A] hover:text-deepNavy p-3 transition-colors">
-                                    <Paperclip size={20} />
+                        <div className="bg-white border-t border-gray-200 px-4 py-5 shrink-0 relative">
+                            {/* Emoji Picker */}
+                            {showEmojiPicker && (
+                                <div className="absolute bottom-20 left-4 right-auto z-50" ref={emojiPickerRef}>
+                                    <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
+                                        <Picker onEmojiClick={onEmojiClick} />
+                                    </div>
+                                </div>
+                            )}
+
+                            <form onSubmit={handleSendMessage} className="flex items-center gap-3 max-w-5xl mx-auto">
+                                {/* Emoji Button */}
+                                <button
+                                    type="button"
+                                    onClick={() => setShowEmojiPicker(prev => !prev)}
+                                    className="text-[#6A6A6A] hover:text-goldAccent transition-colors p-3 rounded-full hover:bg-creamWhite"
+                                >
+                                    <Smile size={22} />
                                 </button>
-                                <div className="flex-1 bg-[#FAFAFA] border border-gray-200 rounded-2xl flex items-center px-4 py-2 focus-within:border-deepNavy focus-within:ring-1 focus-within:ring-deepNavy transition-all">
+
+                                {/* Enhanced Input */}
+                                <div className="flex-1 relative">
                                     <input
+                                        ref={inputRef}
                                         type="text"
                                         value={newMessage}
                                         onChange={(e) => setNewMessage(e.target.value)}
+                                        onFocus={() => setShowEmojiPicker(false)}
                                         placeholder="Type a message..."
-                                        className="w-full bg-transparent border-none focus:ring-0 text-sm text-deepNavy placeholder-gray-400 py-2"
+                                        className="w-full px-6 py-4 bg-[#FAFAFA] rounded-full text-deepNavy placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-goldAccent focus:bg-white transition-all text-base"
                                     />
-                                    <button type="button" className="text-[#6A6A6A] hover:text-goldAccent ml-2">
-                                        <Smile size={20} />
-                                    </button>
                                 </div>
+
+                                {/* Send Button */}
                                 <button
                                     type="submit"
                                     disabled={!newMessage.trim()}
-                                    className="bg-deepNavy text-white w-12 h-12 rounded-full flex items-center justify-center hover:bg-goldAccent hover:text-deepNavy transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-                                ><Send size={18} />
+                                    className="bg-deepNavy text-white w-14 h-14 rounded-full flex items-center justify-center hover:bg-goldAccent hover:text-deepNavy transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-deepNavy"
+                                >
+                                    <Send size={20} />
                                 </button>
                             </form>
                         </div>

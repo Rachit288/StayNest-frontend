@@ -14,6 +14,8 @@ export interface Listing {
     location: string;
     country: string;
     reviews: any[]; // We can refine this later
+    averageRating: number;
+    totalReviews: number;
     owner: User;
     geometry: {
         type: string;

@@ -28,7 +28,7 @@ interface ListingData {
 export default function EditListingPage() {
   const { id } = useParams();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   // --- State ---
   const [formData, setFormData] = useState<ListingData | null>(null);
@@ -41,13 +41,34 @@ export default function EditListingPage() {
 
   // --- 1. Fetch Existing Data ---
   useEffect(() => {
-    const fetchListing = async () => {
+    // 1. Wait for Auth Context to initialize
+    if (authLoading) return;
+
+    // 2. Check Authentication
+    if (!user) {
+        toast.error("Please sign in to manage your listings.");
+        return router.push('/login');
+    }
+
+    const fetchAndAuthorize = async () => {
       try {
         const { data } = await api.get(`/listings/${id}`);
-        // Ensure amenities is an array even if backend returns undefined
+        const listing = data.listing;
+
+        // 3. Check Authorization (Ownership)
+        // Handle case where owner might be populated object OR just ID string
+        const ownerId = typeof listing.owner === 'object' ? listing.owner._id : listing.owner;
+
+        if (ownerId !== user._id) {
+            toast.error("You are not authorized to edit this sanctuary.");
+            // Redirect back to public view
+            return router.push(`/listings/${id}`);
+        }
+
+        // 4. Success - Set Data
         setFormData({
-            ...data.listing,
-            amenities: data.listing.amenities || []
+            ...listing,
+            amenities: listing.amenities || []
         });
       } catch (err) {
         console.error(err);
@@ -58,8 +79,8 @@ export default function EditListingPage() {
       }
     };
 
-    if (user) fetchListing();
-  }, [id, user, router]);
+    fetchAndAuthorize();
+  }, [id, user, authLoading, router]);
 
   // --- 2. Handlers ---
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -125,12 +146,12 @@ export default function EditListingPage() {
   };
 
   // --- Render ---
-  if (loading || !formData) {
+  if (authLoading || loading || !formData) {
     return (
-      <div className="min-h-screen bg-creamWhite flex items-center justify-center">
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
         <div className="flex flex-col items-center">
           <Loader2 className="w-12 h-12 text-goldAccent animate-spin mb-4" />
-          <p className="font-serif text-deepNavy">Retrieving property details...</p>
+          <p className="font-serif text-deepNavy">Verifying access...</p>
         </div>
       </div>
     );
@@ -145,7 +166,7 @@ export default function EditListingPage() {
       {/* Navigation */}
       <nav className="w-full h-20 bg-white border-b border-gray-200 flex items-center justify-between px-6 lg:px-12 sticky top-0 z-50">
         <div className="font-serif text-2xl font-bold tracking-wider text-deepNavy">
-          ROAM<span className="text-goldAccent">.</span>
+          StayNest<span className="text-goldAccent">.</span>
         </div>
         <button onClick={() => router.back()} className="text-xs font-bold uppercase tracking-widest text-mutedGrey hover:text-deepNavy transition-colors">
           Cancel
@@ -163,7 +184,7 @@ export default function EditListingPage() {
           {/* Status Badge */}
           <div className="flex items-center gap-2 px-4 py-2 bg-green-50 border border-green-200 rounded-full">
             <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
-            <span className="text-xs font-bold uppercase text-green-800 tracking-wide">Live on Roam</span>
+            <span className="text-xs font-bold uppercase text-green-800 tracking-wide">Live on StayNest</span>
           </div>
         </div>
 
@@ -355,7 +376,6 @@ export default function EditListingPage() {
               {saving ? <><Loader2 className="animate-spin" size={16} /> Updating...</> : <span>Save Changes</span>}
             </button>
           </div>
-
         </form>
       </main>
     </div>

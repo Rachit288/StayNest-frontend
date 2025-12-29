@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/axios';
 import { useAuth } from '@/context/AuthContext';
@@ -11,6 +11,7 @@ import {
     Minus, Plus, Loader2, ArrowRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import Footer from '@/components/footer/Footer';
 
 // --- Configuration ---
 const TOTAL_STEPS = 4;
@@ -59,7 +60,7 @@ const AMENITIES_LIST = [
 
 export default function CreateListingPage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
 
     // --- State ---
     const [step, setStep] = useState(1);
@@ -85,6 +86,23 @@ export default function CreateListingPage() {
     const [files, setFiles] = useState<File[]>([]);
     const [previews, setPreviews] = useState<string[]>([]);
     const [coverIndex, setCoverIndex] = useState(0);
+
+    useEffect(() => {
+        // Wait for auth loading to finish
+        if (!authLoading) {
+            if (!user) {
+                toast.error("Please sign in to list your property.");
+                router.push('/login');
+            }
+        }
+    }, [user, authLoading, router]);
+
+    if (authLoading) {
+        return <div className="h-screen flex items-center justify-center bg-[#FAFAFA]"><Loader2 className="animate-spin text-deepNavy w-8 h-8" /></div>;
+    }
+
+    // If auth finished but no user, return null (useEffect will redirect)
+    if (!user) return null;
 
     // --- Handlers ---
 
@@ -270,7 +288,7 @@ export default function CreateListingPage() {
                         className="w-full h-full object-cover transition-all duration-700 ease-in-out"
                     />
                 </div>
-                <div className="absolute inset-0 bg-gradient-to-t from-deepNavy via-deepNavy/20 to-deepNavy/30"></div>
+                <div className="absolute inset-0 bg-linear-to-t from-deepNavy via-deepNavy/20 to-deepNavy/30"></div>
                 <div className="absolute bottom-0 left-0 p-12 w-full z-10">
                     <span className="text-goldAccent text-xs font-bold uppercase tracking-widest mb-2 block animate-fade-in-up">Step {step} of {TOTAL_STEPS}</span>
                     <h2 className="font-serif text-4xl leading-tight mb-4 animate-fade-in-up" key={`t-${step}`}>{activeContent.title}</h2>
@@ -281,7 +299,7 @@ export default function CreateListingPage() {
             {/* Main Form */}
             <div className="w-full lg:w-7/12 flex flex-col h-full overflow-hidden">
 
-                <header className="h-20 flex items-center justify-between px-6 lg:px-12 border-b border-gray-200 bg-white flex-shrink-0">
+                <header className="h-20 flex items-center justify-between px-6 lg:px-12 border-b border-gray-200 bg-white shrink-0">
                     <button onClick={() => router.push('/')} className="flex items-center gap-2 group">
                         <X className="w-5 h-5 text-mutedGrey group-hover:text-deepNavy transition-colors" />
                         <span className="text-xs font-bold uppercase tracking-widest text-mutedGrey group-hover:text-deepNavy hidden sm:block">Close</span>
@@ -459,5 +477,6 @@ export default function CreateListingPage() {
 
             </div>
         </div>
+
     );
 }

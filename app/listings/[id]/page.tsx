@@ -8,13 +8,19 @@ import { Listing } from '@/types';
 import {
   MapPin, Star, Heart, Share2, X, Check, Loader2, Info,
   MoveRight,
-  MoveLeft
+  MoveLeft,
+  Edit,
+  Trash2,
+  MessageCircle,
+  Plus
 } from 'lucide-react';
-import DatePicker from 'react-datepicker';
 import "react-datepicker/dist/react-datepicker.css";
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import DateRangePicker from '@/components/DateRangePicker';
+import Footer from '@/components/footer/Footer';
+import ChatWidget from '@/components/ChatWidget';
 
 // Helper type for Booking Dates
 interface DateRange {
@@ -37,20 +43,23 @@ export default function PropertyPage() {
   const [loading, setLoading] = useState(true);
 
   // --- UI & Interaction States ---
-  const [isFading, setIsFading] = useState(false);
   const [heroImage, setHeroImage] = useState("");
-  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedStart, setSelectedStart] = useState<Date | null>(null);
   const [selectedEnd, setSelectedEnd] = useState<Date | null>(null);
-  const [guests, setGuests] = useState("2");
+  const [guests, setGuests] = useState(1);
   const [pricing, setPricing] = useState({ nights: 0, subtotal: 0, fee: 0, total: 0 });
-  const [errorMsg, setErrorMsg] = useState("");
-  const [showSuccess, setShowSuccess] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [bookedDates, setBookedDates] = useState<Date[]>([]); // Dates to disable
+
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+  const [newReviewRating, setNewReviewRating] = useState(5);
+  const [newReviewComment, setNewReviewComment] = useState("");
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
 
   const galleryRef = useRef<HTMLDivElement>(null);
   const SERVICE_FEE_PERCENT = 0.04;
@@ -102,7 +111,7 @@ export default function PropertyPage() {
       }
     };
     fetchAll();
-  }, [id, user]);
+  }, [id, user, router]);
 
   useEffect(() => {
     if (selectedStart && selectedEnd && data?.listing) {
@@ -110,7 +119,6 @@ export default function PropertyPage() {
       const subtotal = nights * data.listing.price;
       const fee = Math.round(subtotal * SERVICE_FEE_PERCENT);
       setPricing({ nights, subtotal, fee, total: subtotal + fee });
-      setErrorMsg("");
     }
   }, [selectedStart, selectedEnd, data]);
 
@@ -175,349 +183,450 @@ export default function PropertyPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const changeMonth = (offset: number) => {
-    const today = new Date();
-    today.setDate(1);
+  const handleChatWithHost = () => {
+    if (!user) {
+      toast.error("Please login to chat.");
+      return router.push('/login');
+    }
+    if (!data) return;
 
-    const newDate = new Date(currentDate);
-    newDate.setMonth(newDate.getMonth() + offset);
+    const ownerId = typeof data.listing.owner === 'object' ? (data.listing.owner as any)._id : data.listing.owner;
 
-    if (
-      newDate.getFullYear() < today.getFullYear() ||
-      (newDate.getFullYear() === today.getFullYear() &&
-        newDate.getMonth() < today.getMonth())
-    ) {
+    if (user._id === ownerId) {
+      toast.error("You cannot chat with yourself.");
       return;
     }
 
-    setCurrentDate(newDate);
+    // Redirect to inbox with userId param
+    router.push(`/inbox?userId=${ownerId}`);
   };
 
-  const handleDateClick = (date: Date) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (date < today) return;
+  const handleDeleteListing = async () => {
+    if (!confirm("Are you sure you want to permanently delete this listing? This action cannot be undone.")) return;
 
-    if (!selectedStart || (selectedStart && selectedEnd)) {
-      setSelectedStart(date);
-      setSelectedEnd(null);
-    } else {
-      if (date < selectedStart) {
-        setSelectedStart(date);
-      } else {
-        setSelectedEnd(date);
-        setIsCalendarOpen(false);
-      }
+    setIsDeleting(true);
+    try {
+      await api.delete(`/listings/${id}`);
+      toast.success("Listing deleted successfully.");
+      router.push('/dashboard'); // Or host dashboard
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to delete listing.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  const isSameDay = (d1: Date, d2: Date) => {
-    return (
-      d1.getFullYear() === d2.getFullYear() &&
-      d1.getMonth() === d2.getMonth() &&
-      d1.getDate() === d2.getDate()
-    );
-  }
+  const handleDeleteReview = async (reviewId: string) => {
+    if (!confirm("Are you sure you want to delete this review?")) return;
 
-  const isBooked = (date: Date) => bookedDates.some(d => isSameDay(d, date));
+    setDeletingReviewId(reviewId);
+    try {
+      // 1. Call API
+      await api.delete(`/listings/${id}/reviews/${reviewId}`);
 
-  // --- 4. Render Calendar Grid ---
-  const renderCalendarDays = () => {
-    const year = currentDate.getFullYear();
-    const month = currentDate.getMonth();
-    const startDayIndex = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const days = [];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+      // 2. Optimistic UI Update
+      if (data) {
+        const updatedReviews = data.listing.reviews.filter((r: any) => r._id !== reviewId);
 
-    for (let i = 0; i < startDayIndex; i++) days.push(<div key={`pad-${i}`}></div>);
+        // Recalculate Rating logic (Approximate for UI speed)
+        const deletedReview = data.listing.reviews.find((r: any) => r._id === reviewId);
+        const oldRating = deletedReview ? deletedReview.rating : 0;
+        const currentTotal = data.listing.totalReviews;
+        const currentAvg = data.listing.averageRating;
 
-    for (let i = 1; i <= daysInMonth; i++) {
-      const date = new Date(year, month, i);
-      const isPast = date < today;
-      const booked = isBooked(date);
-      let classes = "aspect-square flex items-center justify-center cursor-pointer rounded-full text-sm transition-all ";
-
-      if (isPast || booked) classes += "text-gray-300 cursor-not-allowed";
-      else {
-        classes += "hover:bg-[#F4ECD8] hover:text-deepNavy ";
-        const isStart = selectedStart && date.getTime() === selectedStart.getTime();
-        const isEnd = selectedEnd && date.getTime() === selectedEnd.getTime();
-        const isRange = selectedStart && selectedEnd && date > selectedStart && date < selectedEnd;
-        if (isStart || isEnd) {
-          classes += "bg-deepNavy text-goldAccent font-bold ";
-          if (isStart) classes += "rounded-r-none ";
-          if (isEnd) classes += "rounded-l-none ";
-        } else if (isRange) {
-          classes += "bg-[#F4ECD8] text-deepNavy rounded-none ";
+        let newAvg = 0;
+        if (currentTotal > 1) {
+          newAvg = ((currentAvg * currentTotal) - oldRating) / (currentTotal - 1);
         }
-      }
 
-      days.push(<div key={i} className={classes} onClick={() => {
-        if (isPast || booked) return;
-        handleDateClick(date);
-      }}>{i}</div>);
+        setData({
+          ...data,
+          listing: {
+            ...data.listing,
+            reviews: updatedReviews,
+            averageRating: newAvg,
+            totalReviews: currentTotal - 1
+          }
+        });
+      }
+      toast.success("Review deleted.");
+    } catch (error) {
+      toast.error("Failed to delete review.");
+    } finally {
+      setDeletingReviewId(null);
     }
-    return days;
   };
 
-  if (loading) return <div className="h-screen flex items-center justify-center font-serif text-2xl italic">Loading Sanctuary...</div>;
+  const handleSubmitReview = async () => {
+    if (!newReviewComment.trim()) return toast.error("Please write a comment.");
+
+    setReviewSubmitting(true);
+    try {
+      const res = await api.post(`/listings/${id}/reviews`, {
+        review: {
+          rating: newReviewRating,
+          comment: newReviewComment
+        }
+      });
+
+      // Optimistically update the UI
+      if (data) {
+        const updatedListing = { ...data.listing };
+
+        // Add new review to top of list
+        updatedListing.reviews = [res.data.review, ...updatedListing.reviews];
+
+        // Update stats from backend response or calculate locally
+        updatedListing.averageRating = res.data.newAverage;
+        updatedListing.totalReviews = res.data.totalReviews || (updatedListing.totalReviews + 1);
+
+        setData({ ...data, listing: updatedListing });
+      }
+
+      toast.success("Review posted successfully!");
+      setIsReviewModalOpen(false);
+      setNewReviewComment("");
+      setNewReviewRating(5);
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || "Failed to post review");
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  if (loading || !data) return <div className="h-screen flex items-center justify-center font-serif text-2xl italic">Loading Sanctuary...</div>;
 
   const { listing, recommendations } = data;
-  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+  const ownerId = typeof listing.owner === 'object' ? (listing.owner as any)._id : listing.owner;
+
+  const isOwner = user ? user._id === ownerId : false;
+
+  const renderStars = (rating: number) => {
+    return (
+      <div className="flex gap-0.5">
+        {[...Array(5)].map((_, i) => (
+          <Star
+            key={i}
+            size={14}
+            className={`${i < Math.round(rating) ? "fill-goldAccent text-goldAccent" : "text-gray-300"}`}
+          />
+        ))}
+      </div>
+    );
+  };
 
   return (
-    <div className="bg-[#FAFAFA] font-sans text-deepNavy selection:bg-goldAccent selection:text-white min-h-screen">      <style>{`
+    <>
+      <div className="bg-[#FAFAFA] font-sans text-deepNavy selection:bg-goldAccent selection:text-white min-h-screen">      <style>{`
         .fade-in-up { animation: fadeInUp 0.8s ease-out forwards; }
         @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
         #hero-img { transition: opacity 0.5s ease-in-out; }
         .modal-overlay { background-color: rgba(10, 26, 47, 0.8); }
         .similar-card:hover .similar-overlay { opacity: 1; }
+        .modal-z-index { z-index: 9999 !important; }
       `}</style>
 
-      {/* Hero */}
-      <header className="relative h-[90vh] w-full overflow-hidden">
-        <img id="hero-img" src={heroImage} className="w-full h-full object-cover" alt="Hero" />
-        <div className="absolute inset-0 bg-black/30 z-10" />
+        {/* Hero */}
+        <header className="relative h-[90vh] w-full overflow-hidden">
+          <img id="hero-img" src={heroImage} className="w-full h-full object-cover" alt="Hero" />
+          <div className="absolute inset-0 bg-black/30 z-10" />
 
-        <div className="absolute bottom-0 left-0 w-full z-20 p-8 md:p-16 bg-linear-to-t from-deepNavy via-transparent to-transparent">
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-end justify-between gap-6">
-            <div className="animate-fade-in-up">
-              <span className="text-goldAccent font-serif italic text-xl mb-4 block">Refined Living</span>
-              <h1 className="font-serif text-5xl md:text-7xl text-white leading-tight mb-2">{listing.title}</h1>
-              <p className="text-gray-200 text-lg font-light flex items-center gap-2 uppercase tracking-widest">
-                <MapPin size={14} className="text-goldAccent" /> {listing.location}, {listing.country}
-              </p>
-            </div>
+          <div className="absolute bottom-0 left-0 w-full z-20 p-8 md:p-16 bg-linear-to-t from-deepNavy via-transparent to-transparent">
+            <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-end justify-between gap-6">
+              <div className="animate-fade-in-up">
+                <span className="text-goldAccent font-serif italic text-xl mb-4 block">Refined Living</span>
+                <h1 className="font-serif text-5xl md:text-7xl text-white leading-tight mb-2">{listing.title}</h1>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4 text-gray-200 text-lg font-light uppercase tracking-widest">
+                  <p className="flex items-center gap-2">
+                    <MapPin size={14} className="text-goldAccent" /> {listing.location}, {listing.country}
+                  </p>
+                  <span className="hidden sm:block text-goldAccent">•</span>
+                  <div className="flex items-center gap-2">
+                    <Star size={14} className="text-goldAccent fill-goldAccent" />
+                    <span className="text-white font-bold">{listing.averageRating ? listing.averageRating.toFixed(2) : "New"}</span>
+                    <span className="text-sm text-gray-300 normal-case tracking-normal">({listing.totalReviews || listing.reviews.length} reviews)</span>
+                  </div>
+                </div>
+              </div>
 
-            {/* --- VISIBLE HEART BUTTON --- */}
-            <div className="flex gap-4 pointer-events-auto">
-              <button
-                onClick={handleToggleWatchlist}
-                className={`p-4 rounded-full transition-all duration-300 border backdrop-blur-md ${isWishlisted ? 'bg-goldAccent border-goldAccent text-deepNavy' : 'bg-white/10 border-white/30 text-white hover:bg-white/20'}`}
-              >
-                <Heart size={24} className={isWishlisted ? "fill-deepNavy" : ""} />
-              </button>
+              {/* --- VISIBLE HEART BUTTON --- */}
+              <div className="flex gap-4 pointer-events-auto">
+                <button
+                  onClick={handleToggleWatchlist}
+                  className={`p-4 rounded-full transition-all duration-300 border backdrop-blur-md ${isWishlisted ? 'bg-goldAccent border-goldAccent text-deepNavy' : 'bg-white/10 border-white/30 text-white hover:bg-white/20'}`}
+                >
+                  <Heart size={24} className={isWishlisted ? "fill-deepNavy" : ""} />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="container mx-auto px-6 lg:px-16 py-16 grid grid-cols-1 lg:grid-cols-12 gap-16">
-        <div className="lg:col-span-8 space-y-20">
-          {/* Description */}
-          <section>
-            <div className="flex items-baseline gap-4 mb-8 border-b border-gray-200 pb-8">
-              <span className="text-4xl font-serif italic text-goldAccent">"</span>
-              <h2 className="font-serif text-3xl md:text-4xl text-deepNavy">
-                {listing.description.replace(/<br\s*\/?>/gi, ' ').split('.')[0]}.
-              </h2>
-            </div>
-
-            <p className="text-[#6A6A6A] text-lg font-light leading-relaxed">
-              {listing.description.replace(/<br\s*\/?>/gi, ' ')}
-            </p>
-          </section>
-
-          {/* Gallery */}
-          <section ref={galleryRef} className="space-y-4">
-            <h3 className="font-serif text-2xl text-deepNavy">Visual Journey</h3>
-            <div className="grid grid-cols-2 gap-4 h-150">
-              <div className="col-span-2 md:col-span-1 cursor-pointer overflow-hidden group" onClick={() => handleHeroImageChange(listing.image.url)}>
-                <img src={listing.image.url} className="w-full h-full object-cover transition-transform group-hover:scale-105" alt="Main" />
+        <main className="container mx-auto px-6 lg:px-16 py-16 grid grid-cols-1 lg:grid-cols-12 gap-16">
+          <div className="lg:col-span-8 space-y-20">
+            {/* Description */}
+            <section>
+              <div className="flex items-baseline gap-4 mb-8 border-b border-gray-200 pb-8">
+                <span className="text-4xl font-serif italic text-goldAccent">"</span>
+                <h2 className="font-serif text-3xl md:text-4xl text-deepNavy">
+                  {listing.description.replace(/<br\s*\/?>/gi, ' ').split('.')[0]}.
+                </h2>
               </div>
-              <div className="col-span-2 md:col-span-1 grid grid-rows-2 gap-4">
-                {listing.gallery.slice(0, 2).map((img: any, i: number) => (
-                  <div key={i} className="overflow-hidden group cursor-pointer" onClick={() => handleHeroImageChange(img.url)}>
-                    <img src={img.url} className="w-full h-full object-cover transition-transform group-hover:scale-105" alt="Gallery" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
 
-          {/* Amenities */}
-          <section className="bg-white border p-8 md:p-12">
-            <h3 className="font-serif text-2xl mb-8">Refined Comforts</h3>
-            <div className="grid grid-cols-2 gap-6">
-              {listing.amenities.map((amt: string, i: number) => (
-                <div key={i} className="flex items-center gap-4 text-[#6A6A6A]">
-                  <Check size={16} className="text-goldAccent" />
-                  <span>{amt}</span>
+              <p className="text-[#6A6A6A] text-lg font-light leading-relaxed">
+                {listing.description.replace(/<br\s*\/?>/gi, ' ')}
+              </p>
+            </section>
+
+            {/* Gallery */}
+            <section ref={galleryRef} className="space-y-4">
+              <h3 className="font-serif text-2xl text-deepNavy">Visual Journey</h3>
+              <div className="grid grid-cols-2 gap-4 w-full aspect-4/3 md:aspect-video">
+                <div className="col-span-2 md:col-span-1 cursor-pointer overflow-hidden group" onClick={() => handleHeroImageChange(listing.image.url)}>
+                  <img src={listing.image.url} className="w-full h-full object-cover transition-transform group-hover:scale-105" alt="Main" />
                 </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Map */}
-          <section className="space-y-6">
-            <h3 className="font-serif text-2xl">The Location</h3>
-            <div className="h-112.5 w-full">
-              <ListingMap coordinates={listing.geometry.coordinates} title={listing.title} />
-            </div>
-          </section>
-
-          {/* --- REVIEWS SECTION --- */}
-          <section className="border-t border-gray-100 pt-16">
-            <h3 className="font-serif text-2xl mb-8 flex items-center gap-3">
-              Guest Impressions
-              <span className="text-sm font-sans font-normal text-mutedGrey bg-gray-100 px-3 py-1 rounded-full">{listing.reviews.length} reviews</span>
-            </h3>
-
-            {listing.reviews.length === 0 ? (
-              <p className="text-mutedGrey italic">No reviews yet. Be the first to experience this sanctuary.</p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                {listing.reviews.map((review: any) => (
-                  <div key={review._id} className="space-y-4">
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 rounded-full bg-deepNavy text-goldAccent flex items-center justify-center font-bold">
-                        {review.author.username.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-sm text-deepNavy">{review.author.username}</h4>
-                        <div className="flex text-goldAccent text-[10px]">
-                          {[...Array(review.rating)].map((_, i) => <Star key={i} size={10} fill="currentColor" />)}
-                        </div>
-                      </div>
+                <div className="col-span-2 md:col-span-1 grid grid-rows-2 gap-4">
+                  {listing.gallery.slice(0, 2).map((img: any, i: number) => (
+                    <div key={i} className="overflow-hidden group cursor-pointer" onClick={() => handleHeroImageChange(img.url)}>
+                      <img src={img.url} className="w-full h-full object-cover transition-transform group-hover:scale-105" alt="Gallery" />
                     </div>
-                    <p className="text-mutedGrey text-sm leading-relaxed">
-                      "{review.comment}"
-                    </p>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Amenities */}
+            <section className="bg-white border p-8 md:p-12">
+              <h3 className="font-serif text-2xl mb-8">Refined Comforts</h3>
+              <div className="grid grid-cols-2 gap-6">
+                {listing.amenities.map((amt: string, i: number) => (
+                  <div key={i} className="flex items-center gap-4 text-[#6A6A6A]">
+                    <Check size={16} className="text-goldAccent" />
+                    <span>{amt}</span>
                   </div>
                 ))}
               </div>
+            </section>
+
+            {!isOwner && (
+              <section className="bg-deepNavy text-white p-8 md:p-12 rounded-lg relative overflow-hidden">
+                <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
+                  <div>
+                    <span className="text-goldAccent text-xs font-bold uppercase tracking-widest mb-2 block">Your Host</span>
+                    <h3 className="font-serif text-3xl">Have questions?</h3>
+                    <p className="text-gray-300 mt-2 max-w-md">Connect directly with the host to discuss special requirements or availability.</p>
+                  </div>
+                  <button
+                    onClick={handleChatWithHost}
+                    className="bg-goldAccent text-deepNavy px-8 py-3 font-bold uppercase text-xs tracking-widest hover:bg-white transition-colors flex items-center gap-2"
+                  >
+                    <MessageCircle size={16} /> Chat with Host
+                  </button>
+                </div>
+                {/* Background Pattern */}
+                <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+              </section>
             )}
-          </section>
 
-          {/* Recommendations */}
-          <section className="pt-16 border-t">
-            <h3 className="font-serif text-3xl mb-8">Similar Sanctuaries</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {recommendations?.map((rec: any) => (
-                <a href={`/listings/${rec.id}`} key={rec.id} className="group similar-card">
-                  <div className="relative h-64 overflow-hidden bg-gray-200 mb-4">
-                    <img src={rec.image} className="w-full h-full object-cover transition-transform group-hover:scale-110" alt={rec.title} />
-                    <div className="similar-overlay absolute inset-0 bg-deepNavy/20 opacity-0 flex items-center justify-center transition-opacity">
-                      <span className="bg-white px-4 py-2 text-xs font-bold uppercase tracking-widest text-deepNavy">View Sanctuary</span>
-                    </div>
+            {/* Map */}
+            <section className="space-y-6">
+              <h3 className="font-serif text-2xl">The Location</h3>
+              <div className="h-112.5 w-full">
+                <ListingMap coordinates={listing.geometry.coordinates} title={listing.title} />
+              </div>
+            </section>
+
+            {/* --- REVIEWS SECTION --- */}
+            <section className="border-t border-gray-100 pt-16">
+              <div className="flex flex-col md:flex-row justify-between items-end gap-4 mb-8">
+                <div>
+                  <h3 className="font-serif text-3xl flex items-center gap-3">
+                    Guest Impressions
+                  </h3>
+                  <div className="flex items-center gap-2 mt-2 text-deepNavy">
+                    <Star size={20} className="fill-deepNavy" />
+                    <span className="text-xl font-bold">{listing.averageRating ? listing.averageRating.toFixed(2) : "New"}</span>
+                    <span className="text-mutedGrey">•</span>
+                    <span className="text-lg underline decoration-goldAccent underline-offset-4">{listing.totalReviews || listing.reviews.length} reviews</span>
                   </div>
-                  <h4 className="font-serif text-xl group-hover:text-goldAccent">{rec.title.replace('Title: ', '')}</h4>
-                  <div className="text-[10px] uppercase font-bold text-goldAccent mt-1">{Math.round(rec.match_score * 100)}% Match</div>
-                </a>
-              ))}
-            </div>
-          </section>
-        </div>
-
-        {/* Booking Sidebar */}
-        <div className="lg:col-span-4 relative">
-          <div className="sticky top-24 bg-white p-8 shadow-xl border-t-4 border-goldAccent">
-            <div className="mb-8">
-              <span className="text-4xl font-serif">₹{listing.price.toLocaleString('en-IN')}</span>
-              <span className="text-xs uppercase tracking-widest text-mutedGrey ml-2">/ night</span>
-            </div>
-
-            <div className="mb-6">
-              <div className="flex border border-gray-200 cursor-pointer" onClick={() => setIsCalendarOpen(!isCalendarOpen)}>
-                <div className="w-1/2 p-3 border-r">
-                  <label className="block text-[10px] font-bold uppercase text-deepNavy">Check-in</label>
-                  <div className="text-sm font-serif text-[#6A6A6A]">{selectedStart ? selectedStart.toLocaleDateString() : 'Select Date'}</div>
                 </div>
-                <div className="w-1/2 p-3">
-                  <label className="block text-[10px] font-bold uppercase text-deepNavy">Check-out</label>
-                  <div className="text-sm font-serif text-[#6A6A6A]">{selectedEnd ? selectedEnd.toLocaleDateString() : 'Select Date'}</div>
-                </div>
+
+                {/* WRITE REVIEW BUTTON */}
+                {user && !isOwner && (
+                  <button
+                    onClick={() => setIsReviewModalOpen(true)}
+                    className="flex items-center gap-2 bg-white border border-deepNavy text-deepNavy px-6 py-2 hover:bg-deepNavy hover:text-white transition-all text-sm font-bold uppercase tracking-wider"
+                  >
+                    <Plus size={16} /> Write a Review
+                  </button>
+                )}
               </div>
 
-              {isCalendarOpen && (
-                <div className="bg-white border border-gray-200 p-4 rounded-lg mt-2 relative z-50">
-                  <div className="flex justify-between items-center mb-4">
-                    <button onClick={() => changeMonth(-1)} disabled={
-                      currentDate.getFullYear() === new Date().getFullYear() && currentDate.getMonth() === new Date().getMonth()
-                    } className={`
-          p-2 rounded-full transition-all duration-200
-          ${currentDate.getFullYear() === new Date().getFullYear() &&
-                        currentDate.getMonth() === new Date().getMonth()
-                        ? "text-gray-300 cursor-not-allowed"
-                        : "text-deepNavy hover:bg-[#F4ECD8] hover:text-goldAccent hover:scale-105"
-                      }
-        `}
-                      aria-label="Previous month"><MoveLeft size={18} /></button>
-                    <span className="font-bold font-serif">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</span>
-                    <button onClick={() => changeMonth(1)} className="
-          p-2 rounded-full text-deepNavy
-          transition-all duration-200
-          hover:bg-[#F4ECD8]
-          hover:text-goldAccent
-          hover:scale-105
-        "
-                      aria-label="Next month"><MoveRight size={18} /></button>
-                  </div>
-                  <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-[#6A6A6A] mb-2 uppercase">
-                    <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div>
-                  </div>
-                  <div className="grid grid-cols-7 gap-1">{renderCalendarDays()}</div>
+              {listing.reviews.length === 0 ? (
+                <div className="p-8 bg-gray-50 text-center rounded-lg border border-dashed border-gray-200">
+                  <p className="text-mutedGrey italic mb-4">No reviews yet. Be the first to experience this sanctuary.</p>
+                  {user && !isOwner && (
+                    <button onClick={() => setIsReviewModalOpen(true)} className="text-goldAccent font-bold hover:underline">Share your experience</button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+                  {listing.reviews.map((review: any) => (
+                    <div key={review._id} className="space-y-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-10 h-10 rounded-full bg-deepNavy text-goldAccent flex items-center justify-center font-bold">
+                          {review.author?.username?.charAt(0).toUpperCase() || "A"}
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-sm text-deepNavy">{review.author?.username || "Anonymous"}</h4>
+                          <div className="flex text-goldAccent text-[10px] mt-1">
+                            {renderStars(review.rating)}
+                          </div>
+                        </div>
+                        {user && review.author && user._id === review.author._id && (
+                          <button
+                            onClick={() => handleDeleteReview(review._id)}
+                            disabled={deletingReviewId === review._id}
+                            className="text-gray-400 hover:text-red-500 transition-colors p-2 rounded-full hover:bg-red-50"
+                          >
+                            {deletingReviewId === review._id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-mutedGrey text-sm leading-relaxed">"{review.comment}"</p>
+                    </div>
+                  ))}
                 </div>
               )}
-              <div className="border border-gray-200 p-3 mt-4">
-                <label className="block text-[10px] uppercase font-bold text-deepNavy tracking-widest mb-1">Guests</label>
-                <select
-                  value={guests}
-                  onChange={(e) => setGuests(e.target.value)}
-                  className="w-full bg-transparent border-none outline-none font-serif text-sm"
-                >
-                  {Array.from({ length: listing.maxGuests }, (_, i) => {
-                    const count = i + 1;
-                    return (
-                      <option key={count} value={count}>
-                        {count} {count === 1 ? "Adult" : "Adults"}
-                      </option>
-                    );
-                  })}
-                </select>
+            </section>
+
+            {/* Recommendations */}
+            <section className="pt-16 border-t">
+              <h3 className="font-serif text-3xl mb-8">Similar Sanctuaries</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {recommendations?.map((rec: any) => (
+                  <a href={`/listings/${rec.id}`} key={rec.id} className="group similar-card">
+                    <div className="relative h-64 overflow-hidden bg-gray-200 mb-4">
+                      <img src={rec.image} className="w-full h-full object-cover transition-transform group-hover:scale-110" alt={rec.title} />
+                      <div className="similar-overlay absolute inset-0 bg-deepNavy/20 opacity-0 flex items-center justify-center transition-opacity">
+                        <span className="bg-white px-4 py-2 text-xs font-bold uppercase tracking-widest text-deepNavy">View Sanctuary</span>
+                      </div>
+                    </div>
+                    <h4 className="font-serif text-xl group-hover:text-goldAccent">{rec.title.replace('Title: ', '')}</h4>
+                    <div className="text-[10px] uppercase font-bold text-goldAccent mt-1">{Math.round(rec.match_score * 100)}% Match</div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {/* Booking Sidebar */}
+          <div className="lg:col-span-4 relative">
+            <div className="sticky top-24">
+              <DateRangePicker
+                startDate={selectedStart}
+                endDate={selectedEnd}
+                onDatesChange={(start, end) => {
+                  setSelectedStart(start);
+                  setSelectedEnd(end);
+                }}
+                blockedDates={bookedDates}
+                showGuests={true}
+                maxGuests={listing.maxGuests}
+                guests={guests}
+                onGuestsChange={setGuests}
+                pricePerNight={listing.price}
+                showPricing={true}
+                onReserve={handleInitiateBooking}
+                loading={bookingLoading}
+                isOwner={isOwner}
+                onEdit={() => router.push(`/listings/${id}/edit`)}
+                onDelete={handleDeleteListing}
+                deleting={isDeleting}
+              />
+            </div>
+          </div>
+        </main>
+
+        {/* Success Modal */}
+        {isModalOpen && (
+          <div className="fixed inset-0 z-100 flex items-center justify-center modal-overlay">
+            <div className="bg-white p-12 max-w-md w-full mx-4 shadow-2xl relative text-center">
+              <div className="w-16 h-16 bg-goldAccent rounded-full flex items-center justify-center mx-auto mb-6"><i className="fa-solid fa-check text-2xl"></i></div>
+              <h3 className="font-serif text-3xl mb-2">Request Sent</h3>
+              <p className="text-[#6A6A6A] mb-6">Dates held for {listing.title}.</p>
+              <button onClick={() => setIsModalOpen(false)} className="bg-deepNavy text-white px-8 py-3 w-full font-bold uppercase text-xs tracking-widest">Close</button>
+            </div>
+          </div>
+        )}
+
+        {/* --- REVIEW MODAL --- */}
+        {isReviewModalOpen && (
+          <div className="fixed inset-0 modal-z-index flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+            <div className="bg-white w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-300">
+              <div className="bg-deepNavy p-6 flex justify-between items-center text-white">
+                <h3 className="font-serif text-xl">Share Your Experience</h3>
+                <button onClick={() => setIsReviewModalOpen(false)} className="hover:text-goldAccent transition-colors"><X /></button>
+              </div>
+
+              <div className="p-8 space-y-6">
+                {/* Star Selection */}
+                <div className="flex flex-col items-center gap-2">
+                  <label className="text-xs uppercase tracking-widest text-[#6A6A6A] font-bold">Your Rating</label>
+                  <div className="flex gap-2">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setNewReviewRating(star)}
+                        className="transition-transform hover:scale-110 focus:outline-none"
+                      >
+                        <Star
+                          size={32}
+                          className={`${star <= newReviewRating ? "fill-goldAccent text-goldAccent" : "text-gray-300"}`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-deepNavy font-bold">{newReviewRating} / 5</span>
+                </div>
+
+                {/* Comment Input */}
+                <div className="space-y-2">
+                  <label className="text-xs uppercase tracking-widest text-[#6A6A6A] font-bold">Your Message</label>
+                  <textarea
+                    value={newReviewComment}
+                    onChange={(e) => setNewReviewComment(e.target.value)}
+                    placeholder="What made your stay special?"
+                    className="w-full h-32 p-4 border border-gray-200 focus:border-deepNavy focus:ring-1 focus:ring-deepNavy outline-none resize-none text-deepNavy bg-gray-50"
+                  />
+                </div>
+
+                {/* Actions */}
+                <div className="flex gap-4 pt-2">
+                  <button
+                    onClick={() => setIsReviewModalOpen(false)}
+                    className="flex-1 py-3 border border-gray-300 text-gray-500 font-bold uppercase text-xs tracking-widest hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSubmitReview}
+                    disabled={reviewSubmitting || !newReviewComment.trim()}
+                    className="flex-1 py-3 bg-deepNavy text-white font-bold uppercase text-xs tracking-widest hover:bg-goldAccent hover:text-deepNavy transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  >
+                    {reviewSubmitting ? <Loader2 className="animate-spin" size={16} /> : "Submit Review"}
+                  </button>
+                </div>
               </div>
             </div>
-
-            <button
-              onClick={handleInitiateBooking}
-              className="w-full bg-deepNavy text-white py-5 font-bold uppercase text-[10px] tracking-[0.2em] hover:bg-goldAccent hover:text-deepNavy transition-all duration-300 shadow-xl"
-            >
-              Reserve Now
-            </button>
-
-            {pricing.nights > 0 && (
-              <div className="mt-8 pt-6 border-t space-y-3">
-                <div className="flex justify-between text-sm text-[#6A6A6A]">
-                  <span>₹{listing.price} x {pricing.nights} nights</span>
-                  <span>₹{pricing.subtotal.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-sm text-mutedGrey">
-                  <span>Service Fee</span>
-                  <span id="serviceFee">₹{pricing.fee}</span>
-                </div>
-                <div className="flex justify-between text-base font-bold text-deepNavy pt-4 border-t">
-                  <span>Total</span>
-                  <span>₹{pricing.total.toLocaleString()}</span>
-                </div>
-              </div>
-            )}
           </div>
-        </div>
-      </main>
-
-      {/* Success Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-100 flex items-center justify-center modal-overlay">
-          <div className="bg-white p-12 max-w-md w-full mx-4 shadow-2xl relative text-center">
-            <div className="w-16 h-16 bg-goldAccent rounded-full flex items-center justify-center mx-auto mb-6"><i className="fa-solid fa-check text-2xl"></i></div>
-            <h3 className="font-serif text-3xl mb-2">Request Sent</h3>
-            <p className="text-[#6A6A6A] mb-6">Dates held for {listing.title}.</p>
-            <button onClick={() => setIsModalOpen(false)} className="bg-deepNavy text-white px-8 py-3 w-full font-bold uppercase text-xs tracking-widest">Close</button>
-          </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+      <ChatWidget />
+      <Footer />
+    </>
   );
 }
