@@ -11,7 +11,6 @@ import {
     Minus, Plus, Loader2, ArrowRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import Footer from '@/components/footer/Footer';
 
 // --- Configuration ---
 const TOTAL_STEPS = 4;
