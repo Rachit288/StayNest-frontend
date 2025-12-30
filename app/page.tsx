@@ -30,11 +30,11 @@ const collectionsData = [
   { title: "Architectural Gems", image: "https://images.unsplash.com/photo-1511818966892-d7d671e672a2?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" },
   { title: "Private Islands", image: "https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" },
   { title: "Urban Lofts", image: "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" },
-  { title: "Forest Retreats", image: "https://images.unsplash.com/photo-1449156493391-d2cfa28e468b?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" },
+  { title: "Forest Retreats", image: "https://images.unsplash.com/photo-1628183124286-f592313efe18?q=80&w=1332&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D" },
   { title: "Historic Castles", image: "https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" },
   { title: "Alpine Chalets", image: "https://images.unsplash.com/photo-1519817914152-22d216bb9170?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80" },
   { title: "Desert Oases", image: "https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80" },
-  { title: "Vineyard Estates", image: "https://images.unsplash.com/photo-1528699297378-0063683f21a8?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80" },
+  { title: "Vineyard Estates", image: "https://images.unsplash.com/photo-1721095883044-9d30ec10be3e?q=80&w=687&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D" },
   { title: "Cliffside Havens", image: "https://images.unsplash.com/photo-1566073771259-6a8506099945?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80" },
   { title: "Modern Glasshouses", image: "https://images.unsplash.com/photo-1481277542470-605612bd2d61?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80" }
 ];
@@ -394,7 +394,7 @@ export default function Home() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[300px]">
             {/* Large Item */}
             <div className="md:col-span-2 md:row-span-2 relative group overflow-hidden cursor-pointer">
-              <img src="https://images.unsplash.com/photo-1512918760383-eda27c3b7c95?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-80 group-hover:opacity-100" alt="Morocco" />
+              <img src="https://images.unsplash.com/photo-1527338611623-4e242563220a?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-80 group-hover:opacity-100" alt="Morocco" />
               <div className="absolute bottom-0 left-0 p-8 bg-linear-to-t from-deepNavy to-transparent w-full">
                 <span className="text-goldAccent text-xs font-bold uppercase tracking-widest mb-1 block">Morocco</span>
                 <h3 className="font-serif text-3xl">The Royal Mansour</h3>
@@ -404,7 +404,7 @@ export default function Home() {
 
             {/* Tall Item */}
             <div className="md:row-span-2 relative group overflow-hidden cursor-pointer">
-              <img src="https://images.unsplash.com/photo-1507643179173-617aa8769db4?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-80 group-hover:opacity-100" alt="Santorini" />
+              <img src="https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?q=80&w=1138&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-80 group-hover:opacity-100" alt="Santorini" />
               <div className="absolute bottom-0 left-0 p-8 bg-linear-to-t from-deepNavy to-transparent w-full">
                 <span className="text-goldAccent text-xs font-bold uppercase tracking-widest mb-1 block">Greece</span>
                 <h3 className="font-serif text-2xl">Cliffside Oia</h3>
@@ -427,12 +427,6 @@ export default function Home() {
                 <h3 className="font-serif text-xl">Overwater Villa</h3>
               </div>
             </div>
-          </div>
-
-          <div className="text-center mt-12">
-            <button className="border border-white text-white px-8 py-3 uppercase text-xs font-bold tracking-widest hover:bg-white hover:text-deepNavy transition-colors">
-              View All Destinations
-            </button>
           </div>
         </div>
       </section>

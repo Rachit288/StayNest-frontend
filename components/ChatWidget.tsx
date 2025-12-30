@@ -16,7 +16,7 @@ type Message = {
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    { id: "1", sender: "bot", text: "Welcome to Roam Concierge. How may I assist in planning your journey today?" }
+    { id: "1", sender: "bot", text: "Welcome to StayNest Concierge. How may I assist in planning your journey today?" }
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
