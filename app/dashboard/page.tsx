@@ -1,28 +1,20 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation'; // <--- Added router for redirect
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import api from '@/lib/axios';
 import { useAuth } from '@/context/AuthContext';
 import { Listing, Booking } from '@/types';
 import {
     Briefcase, Home, Heart, Sparkles, MapPin,
-    Calendar, CreditCard, Plus, Loader2, User,
-    ChevronLeft,
-    ChevronRight
+    Calendar, Loader2, Plus, ChevronLeft, ChevronRight,
+    Edit, Trash2, Star, CheckCircle, Clock
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Footer from '@/components/footer/Footer';
 
-interface Recommendation {
-    id: string;
-    title: string;
-    image: string;
-    match_score: string;
-    location?: string;
-}
-
+// ... Interfaces ...
 interface ListingsPagination {
     page: number;
     totalPages: number;
@@ -34,16 +26,17 @@ interface DashboardState {
     bookings: Booking[];
     listings: Listing[];
     watchlist: Listing[];
-    recommendations: Recommendation[];
+    recommendations: Listing[]; 
     listingsPagination: ListingsPagination | null;
 }
 
-
 export default function DashboardPage() {
-    const { user, loading: authLoading } = useAuth(); // <--- Get authLoading    
+    const { user, loading: authLoading } = useAuth();    
     const router = useRouter();
 
     const [activeTab, setActiveTab] = useState<'trips' | 'listings' | 'watchlist' | 'ai'>('trips');
+    const [bookingFilter, setBookingFilter] = useState<'confirmed' | 'pending'>('confirmed');
+
     const [data, setData] = useState<DashboardState>({
         bookings: [],
         listings: [],
@@ -51,12 +44,11 @@ export default function DashboardPage() {
         recommendations: [],
         listingsPagination: null
     });
-    const [loading, setLoading] = useState(true); // Local data loading
+    const [loading, setLoading] = useState(true);
     const [listingsPage, setListingsPage] = useState(1);
     const LISTINGS_LIMIT = 15;
 
     useEffect(() => {
-        // 1. Wait for Auth Context to verify session
         if (!user || authLoading) return;
 
         const fetchDashboard = async () => {
@@ -69,22 +61,21 @@ export default function DashboardPage() {
 
                 setData(prev => ({
                     ...prev,
-                    bookings:
-                        bookingRes.status === 'fulfilled' ? bookingRes.value.data.bookings : [],
-                    watchlist:
-                        watchlistRes.status === 'fulfilled'
-                            ? watchlistRes.value.data.watchlist
-                            : [],
-                    recommendations:
-                        aiRes.status === 'fulfilled'
-                            ? aiRes.value.data.recommendations
-                            : []
+                    bookings: bookingRes.status === 'fulfilled' ? bookingRes.value.data.bookings : [],
+                    watchlist: watchlistRes.status === 'fulfilled' ? watchlistRes.value.data.watchlist : [],
+                    recommendations: aiRes.status === 'fulfilled' 
+                        ? aiRes.value.data.recommendations.map((rec: any) => ({
+                            ...rec,
+                            _id: rec.id, 
+                            image: typeof rec.image === 'string' ? { url: rec.image } : rec.image
+                        })) 
+                        : []
                 }));
             } catch (err) {
                 console.error(err);
                 toast.error("Could not load your travel portfolio.");
             } finally {
-                setLoading(false); // <--- This now always runs if user exists
+                setLoading(false);
             }
         };
 
@@ -98,7 +89,6 @@ export default function DashboardPage() {
                 const res = await api.get('/users/listings', {
                     params: { page: listingsPage, limit: LISTINGS_LIMIT }
                 });
-
                 setData(prev => ({
                     ...prev,
                     listings: res.data.listings,
@@ -109,7 +99,6 @@ export default function DashboardPage() {
                 toast.error('Failed to load listings.');
             }
         };
-
         fetchListings();
     }, [user, activeTab, listingsPage]);
 
@@ -127,30 +116,37 @@ export default function DashboardPage() {
         }
     };
 
+    const handleDelete = async (id: string, e: React.MouseEvent) => {
+        e.stopPropagation(); // Prevents clicking the card when deleting
+        if (!confirm("Are you sure you want to permanently delete this listing? This action cannot be undone.")) return;
+        try {
+            await api.delete(`/listings/${id}`);
+            setData(prev => ({...prev, listings: prev.listings.filter(l => l._id !== id)}));
+            toast.success("Listing deleted successfully.");
+        } catch (err) {
+            console.error(err);
+            toast.error("Failed to delete listing.");
+        }
+    };
+
     // --- Combined Loading State ---
-    // We show spinner if Auth is checking OR Data is fetching
     if (authLoading || loading) {
         return (
             <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
-                <div className="flex flex-col items-center">
-                    <Loader2 className="w-12 h-12 text-goldAccent animate-spin mb-4" />
-                    <p className="font-serif text-deepNavy animate-pulse">
-                        {authLoading ? "Verifying access..." : "Curating your experience..."}
-                    </p>
-                </div>
+                <Loader2 className="w-12 h-12 text-goldAccent animate-spin" />
             </div>
         );
     }
 
-    // --- Render (Only if user is present and data loaded) ---
     if (!user || !data) return null;
+
+    const filteredBookings = data.bookings.filter(b => b.status === bookingFilter);
 
     return (
         <>
             <div className="min-h-screen bg-[#FAFAFA] font-sans text-deepNavy selection:bg-goldAccent selection:text-white flex flex-col">
-
                 <main className="flex-1 container mx-auto px-6 py-12 lg:px-12 pt-24">
-
+                    
                     {/* Header */}
                     <header className="mb-12">
                         <h1 className="font-serif text-4xl md:text-5xl text-deepNavy mb-4">
@@ -161,28 +157,16 @@ export default function DashboardPage() {
 
                     {/* Tabs */}
                     <div className="flex flex-wrap gap-8 border-b border-gray-200 mb-10 overflow-x-auto no-scrollbar">
-                        <button
-                            onClick={() => setActiveTab('trips')}
-                            className={`pb-4 text-sm font-bold uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'trips' ? 'border-b-2 border-deepNavy text-deepNavy' : 'text-mutedGrey hover:text-deepNavy border-transparent'}`}
-                        >
+                        <button onClick={() => setActiveTab('trips')} className={`pb-4 text-sm font-bold uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'trips' ? 'border-b-2 border-deepNavy text-deepNavy' : 'text-mutedGrey hover:text-deepNavy border-transparent'}`}>
                             <Briefcase size={16} /> My Trips
                         </button>
-                        <button
-                            onClick={() => setActiveTab('listings')}
-                            className={`pb-4 text-sm font-bold uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'listings' ? 'border-b-2 border-deepNavy text-deepNavy' : 'text-mutedGrey hover:text-deepNavy border-transparent'}`}
-                        >
+                        <button onClick={() => setActiveTab('listings')} className={`pb-4 text-sm font-bold uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'listings' ? 'border-b-2 border-deepNavy text-deepNavy' : 'text-mutedGrey hover:text-deepNavy border-transparent'}`}>
                             <Home size={16} /> My Listings
                         </button>
-                        <button
-                            onClick={() => setActiveTab('watchlist')}
-                            className={`pb-4 text-sm font-bold uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'watchlist' ? 'border-b-2 border-deepNavy text-deepNavy' : 'text-mutedGrey hover:text-deepNavy border-transparent'}`}
-                        >
+                        <button onClick={() => setActiveTab('watchlist')} className={`pb-4 text-sm font-bold uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'watchlist' ? 'border-b-2 border-deepNavy text-deepNavy' : 'text-mutedGrey hover:text-deepNavy border-transparent'}`}>
                             <Heart size={16} /> Watchlist
                         </button>
-                        <button
-                            onClick={() => setActiveTab('ai')}
-                            className={`pb-4 text-sm font-bold uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'ai' ? 'border-b-2 border-goldAccent text-deepNavy' : 'text-mutedGrey hover:text-goldAccent border-transparent'}`}
-                        >
+                        <button onClick={() => setActiveTab('ai')} className={`pb-4 text-sm font-bold uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'ai' ? 'border-b-2 border-goldAccent text-deepNavy' : 'text-mutedGrey hover:text-goldAccent border-transparent'}`}>
                             <Sparkles size={16} className="text-goldAccent" /> AI Curated
                         </button>
                     </div>
@@ -190,123 +174,128 @@ export default function DashboardPage() {
                     {/* --- TAB CONTENT: MY TRIPS --- */}
                     {activeTab === 'trips' && (
                         <div className="animate-fade-in-up">
-                            {data.bookings.length > 0 ? (
+                            
+                            {/* Booking Filters */}
+                            <div className="flex items-center gap-4 mb-8">
+                                <button onClick={() => setBookingFilter('confirmed')} className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${bookingFilter === 'confirmed' ? 'bg-deepNavy text-white border-deepNavy' : 'bg-white text-gray-500 border-gray-200 hover:border-deepNavy'}`}>
+                                    <CheckCircle size={14} /> Confirmed
+                                </button>
+                                <button onClick={() => setBookingFilter('pending')} className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${bookingFilter === 'pending' ? 'bg-yellow-100 text-yellow-800 border-yellow-200' : 'bg-white text-gray-500 border-gray-200 hover:border-yellow-400'}`}>
+                                    <Clock size={14} /> Pending
+                                </button>
+                            </div>
+
+                            {filteredBookings.length > 0 ? (
                                 <div className="grid grid-cols-1 gap-6">
-                                    {data.bookings.map((booking) => (
-                                        <div key={booking._id} className="bg-white border border-gray-200 p-6 flex flex-col md:flex-row gap-6 shadow-sm hover:shadow-md transition-shadow group">
+                                    {filteredBookings.map((booking) => (
+                                        <Link href={`/listings/${booking.listing._id}`} key={booking._id} className="bg-white border border-gray-200 p-6 flex flex-col md:flex-row gap-6 shadow-sm hover:shadow-md transition-shadow group">
                                             <div className="w-full md:w-48 h-32 overflow-hidden bg-gray-100 relative">
-                                                <img
-                                                    src={booking.listing.image.url}
-                                                    alt={booking.listing.title}
-                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                                />
+                                                <img src={booking.listing.image.url} alt={booking.listing.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                                             </div>
                                             <div className="flex-1 flex flex-col justify-between">
                                                 <div>
                                                     <div className="flex justify-between items-start">
                                                         <h3 className="font-serif text-xl text-deepNavy">{booking.listing.title}</h3>
-                                                        <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${getStatusColor(booking.status)}`}>
-                                                            {booking.status}
-                                                        </span>
+                                                        <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${getStatusColor(booking.status)}`}>{booking.status}</span>
                                                     </div>
-                                                    <p className="text-mutedGrey text-sm mt-1 flex items-center gap-1">
-                                                        <MapPin size={12} /> {booking.listing.location}
-                                                    </p>
+                                                    <p className="text-mutedGrey text-sm mt-1 flex items-center gap-1"><MapPin size={12} /> {booking.listing.location}</p>
                                                 </div>
                                                 <div className="flex justify-between items-end mt-4">
                                                     <div className="text-sm">
                                                         <span className="block font-bold text-deepNavy uppercase text-xs tracking-widest mb-1">Dates</span>
-                                                        <span className="text-mutedGrey font-serif flex items-center gap-2">
-                                                            <Calendar size={12} /> {formatDate(booking.startDate)} — {formatDate(booking.endDate)}
-                                                        </span>
+                                                        <span className="text-mutedGrey font-serif flex items-center gap-2"><Calendar size={12} /> {formatDate(booking.startDate)} — {formatDate(booking.endDate)}</span>
                                                     </div>
                                                     <div className="text-right">
                                                         <span className="block font-bold text-deepNavy uppercase text-xs tracking-widest mb-1">Total</span>
-                                                        <span className="text-deepNavy font-serif font-bold flex items-center gap-1 justify-end">
-                                                            ₹{booking.totalPrice.toLocaleString('en-IN')}
-                                                        </span>
+                                                        <span className="text-deepNavy font-serif font-bold flex items-center gap-1 justify-end">₹{booking.totalPrice.toLocaleString('en-IN')}</span>
                                                     </div>
                                                 </div>
                                             </div>
-                                        </div>
+                                        </Link>
                                     ))}
                                 </div>
                             ) : (
                                 <div className="text-center py-20 bg-white border border-gray-100 border-dashed rounded-lg">
                                     <Briefcase className="w-12 h-12 text-goldAccent mx-auto mb-4 opacity-50" />
-                                    <h3 className="font-serif text-xl text-deepNavy">No trips booked yet</h3>
-                                    <p className="text-mutedGrey mb-6">Time to start your next adventure.</p>
-                                    <Link href="/" className="text-xs font-bold uppercase tracking-widest text-deepNavy border-b border-deepNavy hover:text-goldAccent hover:border-goldAccent transition-all pb-1">
-                                        Browse Collections
-                                    </Link>
+                                    <h3 className="font-serif text-xl text-deepNavy">No {bookingFilter} trips</h3>
+                                    <Link href="/" className="text-xs font-bold uppercase tracking-widest text-deepNavy border-b border-deepNavy hover:text-goldAccent hover:border-goldAccent transition-all pb-1 mt-4 inline-block">Browse Collections</Link>
                                 </div>
                             )}
                         </div>
                     )}
 
-                    {/* --- TAB CONTENT: MY LISTINGS --- */}
+                    {/* --- TAB CONTENT: MY LISTINGS (Fixed Layout + Hydration) --- */}
                     {activeTab === 'listings' && (
                         <div className="animate-fade-in-up">
-                            <div className="flex justify-end mb-6">
-                                <Link href="/host/create" className="group inline-flex items-center gap-2 bg-deepNavy text-white px-6 py-3 text-xs font-bold uppercase tracking-widest rounded-md shadow-md transition-all duration-300 hover:bg-goldAccent hover:text-deepNavy hover:-translate-y-0.5 hover:shadow-xl">
+                             <div className="flex justify-end mb-6">
+                                <Link href="/create" className="group inline-flex items-center gap-2 bg-deepNavy text-white px-6 py-3 text-xs font-bold uppercase tracking-widest rounded-md shadow-md transition-all duration-300 hover:bg-goldAccent hover:text-deepNavy hover:-translate-y-0.5">
                                     <Plus size={14} className="group-hover:rotate-90 transition-transform duration-300" /> Create Listing
                                 </Link>
                             </div>
-
                             {data.listings.length > 0 ? (
                                 <>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                                         {data.listings.map((listing) => (
-                                            <div key={listing._id} className="bg-white border border-gray-200 p-6 rounded-lg shadow-sm transition-all duration-300    hover:-translate-y-1 hover:shadow-xl hover:border-goldAccent">
+                                            // --- FIX: Using DIV with router.push() to allow nested buttons ---
+                                            <div 
+                                                key={listing._id} 
+                                                onClick={() => router.push(`/listings/${listing._id}`)}
+                                                className="bg-white border border-gray-200 p-6 rounded-lg shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:border-goldAccent cursor-pointer group"
+                                            >
                                                 <div className="relative h-48 overflow-hidden">
                                                     <img src={listing.image.url} alt={listing.title} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
-                                                    <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-md px-3 py-1 text-xs font-bold text-deepNavy">
+                                                    <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-md px-3 py-1 text-xs font-bold text-deepNavy shadow-sm">
                                                         ₹{listing.price.toLocaleString()}/night
                                                     </div>
                                                 </div>
-                                                <div className="p-6">
+                                                <div className="pt-6">
                                                     <h3 className="font-serif text-xl text-deepNavy mb-1 truncate">{listing.title}</h3>
                                                     <p className="text-mutedGrey text-xs uppercase tracking-widest mb-4 flex items-center gap-1">
                                                         <MapPin size={12} /> {listing.location}
                                                     </p>
 
-                                                    {/* Active Bookings on Listing */}
-                                                    <div className="bg-[#FAFAFA] p-3 border border-gray-100 mb-4 rounded-sm">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-xs font-bold text-deepNavy">Active Bookings</span>
-                                                            <span className="text-xs bg-goldAccent text-deepNavy font-bold px-2 py-0.5 rounded-full">
-                                                                {data.bookings.filter(b => b.listing._id === listing._id).length}
-                                                            </span>
+                                                    {/* Rating Metrics */}
+                                                    <div className="flex items-center justify-between bg-gray-50 p-3 rounded-lg mb-4">
+                                                        <div className="flex items-center gap-2">
+                                                            <Star size={16} className="text-goldAccent fill-goldAccent" />
+                                                            <span className="font-bold text-deepNavy">{listing.averageRating ? listing.averageRating.toFixed(2) : "New"}</span>
                                                         </div>
+                                                        <span className="text-xs text-gray-500">{listing.totalReviews || 0} Reviews</span>
                                                     </div>
 
-                                                    <div className="flex gap-2">
-                                                        <button className="flex-1 border border-gray-200 py-2 text-xs font-bold uppercase tracking-widest hover:bg-deepNavy hover:text-white transition-colors">Manage</button>
-                                                        <button className="flex-1 border border-gray-200 py-2 text-xs font-bold uppercase tracking-widest hover:bg-deepNavy hover:text-white transition-colors">Calendar</button>
+                                                    <div className="flex gap-2 border-t border-gray-100 pt-4">
+                                                        {/* Edit Button (Stop Propagation) */}
+                                                        <Link 
+                                                            href={`/listings/${listing._id}/edit`} 
+                                                            onClick={(e) => e.stopPropagation()} 
+                                                            className="flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-md transition-colors"
+                                                        >
+                                                            <Edit size={14} /> Edit
+                                                        </Link>
+                                                        
+                                                        {/* Delete Button (Stop Propagation) */}
+                                                        <button 
+                                                            onClick={(e) => handleDelete(listing._id, e)} 
+                                                            className="flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                                                        >
+                                                            <Trash2 size={14} /> Delete
+                                                        </button>
                                                     </div>
                                                 </div>
                                             </div>
                                         ))}
                                     </div>
-
-                                    {data.listingsPagination && (
+                                     {/* Pagination Controls */}
+                                     {data.listingsPagination && (
                                         <div className="flex justify-center items-center gap-6 mt-12">
-                                            <button className="group relative p-3 rounded-full    border border-gray-300    bg-white shadow-sm    transition-all duration-300    hover:-translate-y-0.5 hover:shadow-lg hover:border-deepNavy    disabled:opacity-30 disabled:cursor-not-allowed    disabled:hover:translate-y-0 disabled:hover:shadow-sm" disabled={!data.listingsPagination.hasPrev}
-                                                onClick={() => setListingsPage(p => p - 1)}>
-                                                <ChevronLeft className="w-5 h-5 text-deepNavy group-hover:text-goldAccent transition-colors" />
+                                            <button className="p-3 rounded-full border border-gray-300 bg-white shadow-sm hover:shadow-lg disabled:opacity-30" disabled={!data.listingsPagination.hasPrev} onClick={() => setListingsPage(p => p - 1)}>
+                                                <ChevronLeft className="w-5 h-5 text-deepNavy" />
                                             </button>
-
-                                            <span className="px-4 py-2 text-xs font-bold uppercase tracking-widestbg-white border border-gray-200 rounded-full shadow-sm">
-                                                Page {data.listingsPagination.page} of{' '}
-                                                {data.listingsPagination.totalPages}
+                                            <span className="px-4 py-2 text-xs font-bold uppercase tracking-widest bg-white border border-gray-200 rounded-full shadow-sm">
+                                                Page {data.listingsPagination.page} of {data.listingsPagination.totalPages}
                                             </span>
-
-                                            <button
-                                                disabled={!data.listingsPagination.hasNext}
-                                                onClick={() => setListingsPage(p => p + 1)}
-                                                className="group relative p-3 rounded-full border border-gray-300 bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:border-deepNavy disabled:opacity-30 disabled:cursor-not-allowed    disabled:hover:translate-y-0 disabled:hover:shadow-sm"
-                                            >
-                                                <ChevronRight className="w-5 h-5 text-deepNavy group-hover:text-goldAccent transition-colors" />
+                                            <button disabled={!data.listingsPagination.hasNext} onClick={() => setListingsPage(p => p + 1)} className="p-3 rounded-full border border-gray-300 bg-white shadow-sm hover:shadow-lg disabled:opacity-30">
+                                                <ChevronRight className="w-5 h-5 text-deepNavy" />
                                             </button>
                                         </div>
                                     )}
@@ -315,7 +304,6 @@ export default function DashboardPage() {
                                 <div className="text-center py-20 bg-white border border-gray-100 border-dashed rounded-lg">
                                     <Home className="w-12 h-12 text-goldAccent mx-auto mb-4 opacity-50" />
                                     <h3 className="font-serif text-xl text-deepNavy">No listings found</h3>
-                                    <p className="text-mutedGrey mb-6">Share your sanctuary with the world.</p>
                                 </div>
                             )}
                         </div>
@@ -330,9 +318,7 @@ export default function DashboardPage() {
                                         <Link href={`/listings/${listing._id}`} key={listing._id} className="group cursor-pointer">
                                             <div className="relative aspect-square overflow-hidden bg-gray-200 mb-4 shadow-sm">
                                                 <img src={listing.image.url} alt={listing.title} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
-                                                <div className="absolute top-3 right-3 z-10">
-                                                    <Heart className="fill-red-500 text-red-500 drop-shadow-md" />
-                                                </div>
+                                                <div className="absolute top-3 right-3 z-10"><Heart className="fill-red-500 text-red-500 drop-shadow-md" /></div>
                                             </div>
                                             <h3 className="font-serif text-xl text-deepNavy group-hover:text-goldAccent transition-colors">{listing.title}</h3>
                                             <p className="text-mutedGrey text-sm mt-1">{listing.location}</p>
@@ -364,27 +350,42 @@ export default function DashboardPage() {
 
                             {data.recommendations.length > 0 ? (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                                    {data.recommendations.map((listing, index) => (
-                                        <Link href={`/listings/${listing.id}`} key={listing.id} className="group cursor-pointer relative" style={{ animationDelay: `${index * 100}ms` }}>
-                                            <div className="absolute top-0 left-0 bg-goldAccent text-deepNavy text-[10px] font-bold px-3 py-1 z-20 uppercase tracking-widest shadow-md">
-                                                AI Match 9{8 - index}%
-                                            </div>
-                                            <div className="relative aspect-4/5 overflow-hidden bg-gray-200 mb-4 shadow-sm">
-                                                <img src={listing.image} alt={listing.title} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 grayscale group-hover:grayscale-0" />
-                                                <div className="absolute inset-0 bg-linear-to-t from-deepNavy via-transparent to-transparent opacity-60"></div>
-                                                <div className="absolute bottom-4 left-4 text-white">
-                                                    <h3 className="font-serif text-xl leading-tight mb-1">{listing.title}</h3>
-                                                    <p className="text-xs uppercase tracking-widest opacity-80">{listing.location}</p>
+                                    {data.recommendations.map((listing, index) => {
+                                        const listingId = listing._id || (listing as any).id; 
+                                        if (!listingId) return null;
+
+                                        return (
+                                            <Link 
+                                                href={`/listings/${listingId}`} 
+                                                key={listingId} 
+                                                className="group cursor-pointer relative" 
+                                                style={{ animationDelay: `${index * 100}ms` }}
+                                            >
+                                                <div className="absolute top-0 left-0 bg-goldAccent text-deepNavy text-[10px] font-bold px-3 py-1 z-20 uppercase tracking-widest shadow-md">
+                                                    AI Match 9{8 - index} %
                                                 </div>
-                                            </div>
-                                        </Link>
-                                    ))}
+                                                <div className="relative aspect-[4/5] overflow-hidden bg-gray-200 mb-4 shadow-sm">
+                                                    <img 
+                                                        src={listing.image?.url || (listing.image as any)} 
+                                                        alt={listing.title} 
+                                                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 grayscale group-hover:grayscale-0" 
+                                                    />
+                                                    <div className="absolute inset-0 bg-gradient-to-t from-deepNavy via-transparent to-transparent opacity-60"></div>
+                                                    <div className="absolute bottom-4 left-4 text-white">
+                                                        <h3 className="font-serif text-xl leading-tight mb-1 truncate pr-4">
+                                                            {listing.title.replace('Title: ', '')}
+                                                        </h3>
+                                                        <p className="text-xs uppercase tracking-widest opacity-80">{listing.location || 'Featured'}</p>
+                                                    </div>
+                                                </div>
+                                            </Link>
+                                        );
+                                    })}
                                 </div>
                             ) : (
                                 <div className="text-center py-16 bg-[#F4ECD8]/20 border border-goldAccent/20 rounded-lg">
                                     <Sparkles className="w-8 h-8 text-goldAccent mx-auto mb-2" />
                                     <p className="font-serif text-deepNavy text-lg">Our AI is learning your style.</p>
-                                    <p className="text-mutedGrey text-sm">Browse more listings to unlock personalized recommendations.</p>
                                 </div>
                             )}
                         </div>

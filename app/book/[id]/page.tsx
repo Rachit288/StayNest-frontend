@@ -89,6 +89,7 @@ const OrderSummary = ({ listing, dates, priceBreakdown }: any) => {
 const CheckoutForm = ({ amount, bookingId }: { amount: number, bookingId: string }) => {
     const stripe = useStripe();
     const elements = useElements();
+    const router = useRouter();
 
     const [message, setMessage] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -102,22 +103,28 @@ const CheckoutForm = ({ amount, bookingId }: { amount: number, bookingId: string
         }
 
         setIsLoading(true);
+        setMessage(null);
 
-        const { error } = await stripe.confirmPayment({
+        const { error, paymentIntent } = await stripe.confirmPayment({
             elements,
             confirmParams: {
                 // Make sure to change this to your actual return URL
-                return_url: `${window.location.origin}/book/success?bookingId=${bookingId}`,
+                return_url: `${window.location.origin}/book/success`,
             },
+            redirect: 'if_required',
         });
 
-        // This point will only be reached if there is an immediate error when
-        // confirming the payment. Otherwise, your customer will be redirected to
-        // your `return_url`.
-        if (error.type === "card_error" || error.type === "validation_error") {
-            setMessage(error.message || "An unexpected error occurred.");
-        } else {
-            setMessage("An unexpected error occurred.");
+        if (error) {
+            setMessage(error.message || "Payment failed.");
+            setIsLoading(false);
+
+            const params = new URLSearchParams({
+                error_message: error.message || "Payment was declined.",
+                error_code: error.code || "payment_error"
+            });
+            router.push(`/book/failure?${params.toString()}`);
+        } else if (paymentIntent) {
+            router.push(`/book/success/bookingId=${bookingId}&redirect_status=succeeded`);
         }
 
         setIsLoading(false);
@@ -246,6 +253,12 @@ export default function CheckoutPage() {
                 const msg = err.response?.data?.message || "Booking failed.";
                 setError(msg);
                 toast.error(msg);
+
+                if (err.response?.status === 403 && err.response?.data?.error === "self_booking_not_allowed") {
+                    toast.error("You cannot book your own sanctuary.");
+                    router.push(`/listings/${id}`);
+                    return;
+                }
 
                 // If dates blocked, go back
                 if (err.response?.status === 409) {

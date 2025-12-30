@@ -97,7 +97,7 @@ export default function DateRangePicker({
         onDatesChange(date, null);
       } else {
         onDatesChange(startDate, date);
-        if (mode === 'inline') setIsOpen(false); // Auto-close in inline mode
+        setIsOpen(false); // Auto-close in inline mode
       }
     }
   };
@@ -173,8 +173,8 @@ export default function DateRangePicker({
             {startDate && endDate
               ? `${startDate.toLocaleDateString()} - ${endDate.toLocaleDateString()}`
               : startDate
-              ? `${startDate.toLocaleDateString()} - Add checkout`
-              : "Add dates"}
+                ? `${startDate.toLocaleDateString()} - Add checkout`
+                : "Add dates"}
           </div>
         </div>
 
@@ -187,7 +187,7 @@ export default function DateRangePicker({
                 className={`p-2 rounded-full ${currentDate.getMonth() === new Date().getMonth() && currentDate.getFullYear() === new Date().getFullYear()
                   ? 'text-gray-300 cursor-not-allowed'
                   : 'hover:bg-[#F4ECD8] hover:text-goldAccent'
-                }`}
+                  }`}
               >
                 <MoveLeft size={18} />
               </button>
@@ -278,7 +278,7 @@ export default function DateRangePicker({
                   className={`p-2 rounded-full ${currentDate.getMonth() === new Date().getMonth() && currentDate.getFullYear() === new Date().getFullYear()
                     ? 'text-gray-300 cursor-not-allowed'
                     : 'hover:bg-[#F4ECD8] hover:text-goldAccent'
-                  }`}
+                    }`}
                 >
                   <MoveLeft size={18} />
                 </button>
