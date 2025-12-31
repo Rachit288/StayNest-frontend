@@ -114,7 +114,7 @@ export default function Navbar() {
       }
       setIsNotifOpen(false);
       // Redirect Logic
-      if (note.relatedModel === 'Booking') router.push('/trips');
+      if (note.relatedModel === 'Booking') router.push('/dashboard');
       else if (note.relatedModel === 'Listing' && note.relatedId) router.push(`/listings/${note.relatedId._id}`);
       else router.push('/notifications');
     } catch (err) { console.error(err); }

@@ -85,7 +85,7 @@ export default function SearchResultsMap({ results, center }: SearchResultsMapPr
 
       <MapContainer center={defaultCenter} zoom={zoom} scrollWheelZoom={false} className="h-full w-full bg-gray-100">
         <TileLayer
-          url={`https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=${process.env.NEXT_PUBLIC_MAPTILER_KEY}`}
+          url={`https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=${process.env.MAPTILER_KEY}`}
           attribution='&copy; MapTiler'
         />
         <MapUpdater center={center} />

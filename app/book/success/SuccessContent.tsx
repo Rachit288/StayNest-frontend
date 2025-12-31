@@ -35,50 +35,78 @@ export default function SuccessContent() {
     }
 
     let attempts = 0;
-    const maxAttempts = 15;
+    const maxAttempts = 20;
+    let isMounted = true;
 
     const checkBooking = async () => {
       try {
         const res = await api.get(`/bookings/${bookingId}`);
         const bookingData = res.data;
 
-        if (bookingData.status === 'confirmed' && bookingData.paymentStatus === 'paid') {
-          setBooking(bookingData);
-          setStatus('success');
-        } else if (bookingData.status === 'failed') {
-          setStatus('error');
+        console.log("Polling Attempt:", attempts + 1);
+        console.log("API Response:", bookingData);
+
+        const currentStatus = bookingData.status || bookingData.data?.status;
+
+        if (currentStatus === 'confirmed') {
+          if (isMounted) {
+            setBooking(bookingData);
+            setStatus('success');
+            toast.success("Booking confirmed!");
+          }
+        } else if (['failed', 'cancelled'].includes(currentStatus)) {
+          if (isMounted) setStatus('error');
         } else {
+          // Still pending
           if (attempts < maxAttempts) {
             attempts++;
-            setTimeout(checkBooking, 1500);
+            setTimeout(checkBooking, 2000); // 2 second interval
           } else {
-            setStatus('pending');
+            // Timeout reached
+            console.warn("Polling timed out. Webhook might be delayed or API is cached.");
+            if (isMounted) setStatus('pending');
           }
         }
       } catch (err) {
-        console.error(err);
+        console.error("Polling Error:", err);
         if (attempts < maxAttempts) {
           attempts++;
           setTimeout(checkBooking, 2000);
         } else {
-          setStatus('error');
+          if (isMounted) setStatus('error');
         }
       }
     };
-
     checkBooking();
   }, [bookingId, redirectStatus, router]);
 
   // Render states (same as before)
-  if (status === 'loading' || status === 'pending') {
+  if (status === 'loading') {
     return (
       <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6">
         <div className="bg-white max-w-md w-full p-12 shadow-xl text-center">
           <Loader2 className="w-12 h-12 text-goldAccent animate-spin mx-auto mb-6" />
-          <h2 className="font-serif text-2xl text-deepNavy mb-2">
-            {status === 'pending' ? 'Finalizing your reservation...' : 'Processing your payment...'}
-          </h2>
+          <h2 className="font-serif text-2xl text-deepNavy mb-2">Finalizing your reservation...</h2>
           <p className="text-mutedGrey text-sm">Please do not refresh or close this page.</p>
+        </div>
+      </div>
+    );
+  }
+
+  // New UI for "Pending" (Polling finished but status not confirmed yet)
+  if (status === 'pending') {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6">
+        <div className="bg-white max-w-md w-full p-12 shadow-xl text-center border-t-4 border-yellow-500">
+          <Loader2 className="w-12 h-12 text-yellow-500 mx-auto mb-6" />
+          <h2 className="font-serif text-2xl text-deepNavy mb-2">Confirmation Delayed</h2>
+          <p className="text-mutedGrey mb-6">
+            We have received your payment, but the system is taking a bit longer to sync.
+            You will receive a confirmation shortly.
+          </p>
+          <Link href="/dashboard" className="text-deepNavy font-bold underline text-sm tracking-widest uppercase">
+            Check Booking in Dashboard
+          </Link>
         </div>
       </div>
     );

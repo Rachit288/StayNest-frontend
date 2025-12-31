@@ -80,7 +80,7 @@ export default function PropertyPage() {
           setIsWishlisted(true);
         }
 
-        const bookingRes = await api.get(`/bookings/${id}`);
+        const bookingRes = await api.get(`/bookings/listing/${id}`);
         const ranges: DateRange[] = bookingRes.data;
 
         // Convert ranges to a flat array of disabled dates

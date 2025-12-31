@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import {
     Elements,
@@ -16,8 +16,8 @@ import api from '@/lib/axios';
 import Footer from '@/components/footer/Footer';
 
 // --- Configuration ---
-// In a real app, use your environment variable: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
+// In a real app, use your environment variable: process.env.STRIPE_PUBLISHABLE_KEY
+const stripePromise = loadStripe(process.env.STRIPE_PUBLISHABLE_KEY!);
 
 // --- Components ---
 
@@ -124,7 +124,7 @@ const CheckoutForm = ({ amount, bookingId }: { amount: number, bookingId: string
             });
             router.push(`/book/failure?${params.toString()}`);
         } else if (paymentIntent) {
-            router.push(`/book/success/bookingId=${bookingId}&redirect_status=succeeded`);
+            router.push(`/book/success?bookingId=${bookingId}&redirect_status=succeeded`);
         }
 
         setIsLoading(false);
@@ -204,6 +204,7 @@ export default function CheckoutContent() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [bookingId, setBookingId] = useState("");
+    const hasInitiated = useRef(false);
 
     // In a real app, fetch the PaymentIntent client secret from your backend
     useEffect(() => {
@@ -224,6 +225,10 @@ export default function CheckoutContent() {
             router.push(`/listings/${id}`);
             return;
         }
+
+        if (hasInitiated.current) return; // Stop if already ran
+        hasInitiated.current = true;
+
         const initializeBooking = async () => {
             try {
                 // 1. Fetch Listing Details (for UI)
@@ -264,6 +269,7 @@ export default function CheckoutContent() {
                 if (err.response?.status === 409) {
                     setTimeout(() => router.push(`/listings/${id}`), 2000);
                 }
+                hasInitiated.current = false;
             } finally {
                 setLoading(false);
             }
@@ -276,7 +282,7 @@ export default function CheckoutContent() {
                 initializeBooking();
             }
         }
-    }, [id, user, authLoading, checkInParam, checkOutParam, router, searchParams]);
+    }, [id, user, authLoading, checkInParam, checkOutParam]);
 
     const calculateBreakdown = () => {
         if (!listing || !checkInParam || !checkOutParam) return { nights: 0, subtotal: 0, serviceFee: 0, total: 0 };
