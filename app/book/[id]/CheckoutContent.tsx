@@ -16,8 +16,8 @@ import api from '@/lib/axios';
 import Footer from '@/components/footer/Footer';
 
 // --- Configuration ---
-// In a real app, use your environment variable: process.env.STRIPE_PUBLISHABLE_KEY
-const stripePromise = loadStripe(process.env.STRIPE_PUBLISHABLE_KEY!);
+// In a real app, use your environment variable: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
 
 // --- Components ---
 
