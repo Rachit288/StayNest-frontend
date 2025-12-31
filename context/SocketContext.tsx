@@ -20,10 +20,11 @@ export const useSocket = () => useContext(SocketContext);
 export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
 
   useEffect(() => {
-    // 1. Only connect if user is logged in
+    if (loading) return;
+
     if (!user) {
       if (socket) {
         socket.disconnect();
@@ -32,11 +33,15 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       }
       return;
     }
-
-    // 2. Initialize Socket Connection
-    // We pass the userId so the backend knows who this socket belongs to
-    const socketInstance = io(process.env.NEXT_PUBLIC_SOCKET_URL, {
-      query: { userId: user._id }
+    const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL;
+    if (!socketUrl) {
+      console.warn("Socket URL is not defined in environment variables.");
+      return;
+    }
+    const socketInstance = io(socketUrl, {
+      query: { userId: user._id },
+      withCredentials: true,
+      transports: ['polling', 'websocket']
     });
 
     socketInstance.on('connect', () => {
@@ -48,13 +53,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       setIsConnected(false);
     });
 
-    // 3. Global Listener for "Push Notifications" (Toast)
     socketInstance.on('receive_notification', (data) => {
-      // Play a sound (optional)
-      // const audio = new Audio('/sounds/ping.mp3');
-      // audio.play();
-
-      // Show Toast
       toast(data.message, {
         icon: '🔔',
         duration: 4000,
@@ -72,7 +71,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     return () => {
       socketInstance.disconnect();
     };
-  }, [user]);
+  }, [user, loading]);
 
   return (
     <SocketContext.Provider value={{ socket, isConnected }}>
