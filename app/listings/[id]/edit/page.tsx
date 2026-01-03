@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useRouter, useParams, usePathname } from 'next/navigation';
 import api from '@/lib/axios';
 import { useAuth } from '@/context/AuthContext';
 import { 
@@ -29,6 +29,7 @@ export default function EditListingPage() {
   const { id } = useParams();
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
+  const pathname = usePathname();
 
   // --- State ---
   const [formData, setFormData] = useState<ListingData | null>(null);
@@ -47,7 +48,7 @@ export default function EditListingPage() {
     // 2. Check Authentication
     if (!user) {
         toast.error("Please sign in to manage your listings.");
-        return router.push('/login');
+        return router.push(`/login?from=${encodeURIComponent(pathname)}`);
     }
 
     const fetchAndAuthorize = async () => {

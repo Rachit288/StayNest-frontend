@@ -23,10 +23,22 @@ const formatTimeAgo = (dateString: string) => {
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { socket } = useSocket();
-  const userInitial =
-    user?.username?.charAt(0) ||
-    user?.email?.charAt(0) ||
-    '?';
+  const [userInitial, setUserInitial] = useState('?');
+
+  useEffect(() => {
+    if (user) {
+      // We check for 'username' or 'email'. 
+      // We also handle the edge case where user might be nested (e.g. user.user)
+      const name = user.username || (user as any).user?.username;
+      const email = user.email || (user as any).user?.email;
+      
+      const char = name?.charAt(0) || email?.charAt(0) || '?';
+      setUserInitial(char);
+    } else {
+      setUserInitial('?');
+    }
+  }, [user]);
+
   const pathname = usePathname();
   const router = useRouter();
   const isMain = pathname === '/'; // True if on Home Page
@@ -62,7 +74,7 @@ export default function Navbar() {
 
   useEffect(() => {
     fetchUnreadCount();
-  }, [user, pathname]);
+  }, [user]);
 
   useEffect(() => {
     if (!socket) return;
@@ -278,7 +290,7 @@ export default function Navbar() {
             ) : (
               // NON-AUTH VIEW
               <div className="flex items-center gap-6">
-                <Link href="/login" className={`hidden md:block text-sm font-bold uppercase tracking-widest hover:text-goldAccent transition-colors ${textColor}`}>
+                <Link href={`/login?from=${encodeURIComponent(pathname)}`} className={`hidden md:block text-sm font-bold uppercase tracking-widest hover:text-goldAccent transition-colors ${textColor}`}>
                   Sign In
                 </Link>
                 <Link href="/signup" className="bg-goldAccent text-deepNavy px-6 py-2.5 uppercase text-[10px] font-bold tracking-[0.15em] hover:bg-white hover:text-deepNavy transition-all shadow-md rounded-sm">

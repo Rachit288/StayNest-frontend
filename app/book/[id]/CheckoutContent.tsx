@@ -9,7 +9,7 @@ import {
     useElements
 } from '@stripe/react-stripe-js';
 import { Loader2, Star } from 'lucide-react';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import toast from 'react-hot-toast';
 import api from '@/lib/axios';
@@ -18,7 +18,7 @@ import Footer from '@/components/footer/Footer';
 // --- Configuration ---
 // In a real app, use your environment variable: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
-
+const pathname = usePathname();
 // --- Components ---
 
 // 1. Order Summary Component (The "Receipt" view)
@@ -216,7 +216,7 @@ export default function CheckoutContent() {
             toast.error("Please log in to complete your booking.");
             // Redirect to Login, but remember to come back here
             const currentPath = `/book/${id}?${searchParams.toString()}`;
-            router.push(`/login?redirect=${encodeURIComponent(currentPath)}`);
+            router.push(`/login?from=${encodeURIComponent(currentPath)}`);
             return;
         }
 
@@ -277,7 +277,7 @@ export default function CheckoutContent() {
 
         if (user !== undefined) { // Wait for auth check
             if (!user) {
-                router.push('/login');
+                router.push(`/login?from=${encodeURIComponent(pathname)}`);
             } else {
                 initializeBooking();
             }

@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import api from '@/lib/axios';
 import { useAuth } from '@/context/AuthContext';
 import { Listing } from '@/types';
@@ -37,6 +37,7 @@ export default function PropertyPage() {
   const { id } = useParams();
   const router = useRouter();
   const { user } = useAuth();
+  const pathname = usePathname();
 
   // --- Backend Data States ---
   const [data, setData] = useState<{ listing: Listing; recommendations: any[] } | null>(null);
@@ -129,7 +130,7 @@ export default function PropertyPage() {
         icon: <Info className="text-goldAccent" />,
         duration: 3000
       });
-      return router.push('/login');
+      return router.push(`/login?from=${encodeURIComponent(pathname)}`);
     }
 
     try {
@@ -144,7 +145,7 @@ export default function PropertyPage() {
   const handleInitiateBooking = async () => {
     if (!user) {
       toast.error("Sign in to request a reservation.");
-      return router.push('/login');
+      return router.push(`/login?from=${encodeURIComponent(pathname)}`);
     }
     if (!selectedStart || !selectedEnd) return toast.error("Please select stay dates.");
 
@@ -186,7 +187,7 @@ export default function PropertyPage() {
   const handleChatWithHost = () => {
     if (!user) {
       toast.error("Please login to chat.");
-      return router.push('/login');
+      return router.push(`/login?from=${encodeURIComponent(pathname)}`);
     }
     if (!data) return;
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import api from '@/lib/axios';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -60,6 +60,7 @@ const AMENITIES_LIST = [
 export default function CreateListingPage() {
     const router = useRouter();
     const { user, loading: authLoading } = useAuth();
+    const pathname = usePathname();
 
     // --- State ---
     const [step, setStep] = useState(1);
@@ -91,7 +92,7 @@ export default function CreateListingPage() {
         if (!authLoading) {
             if (!user) {
                 toast.error("Please sign in to list your property.");
-                router.push('/login');
+                router.push(`/login?from=${encodeURIComponent(pathname)}`);
             }
         }
     }, [user, authLoading, router]);
