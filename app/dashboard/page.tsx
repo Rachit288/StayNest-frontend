@@ -9,7 +9,8 @@ import { Listing, Booking } from '@/types';
 import {
     Briefcase, Home, Heart, Sparkles, MapPin,
     Calendar, Loader2, Plus, ChevronLeft, ChevronRight,
-    Edit, Trash2, Star, CheckCircle, Clock
+    Edit, Trash2, Star, CheckCircle, Clock,
+    XCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Footer from '@/components/footer/Footer';
@@ -35,7 +36,7 @@ export default function DashboardPage() {
     const router = useRouter();
 
     const [activeTab, setActiveTab] = useState<'trips' | 'listings' | 'watchlist' | 'ai'>('trips');
-    const [bookingFilter, setBookingFilter] = useState<'confirmed' | 'pending'>('confirmed');
+    const [bookingFilter, setBookingFilter] = useState<'confirmed' | 'pending' | 'cancelled'>('confirmed');
 
     const [data, setData] = useState<DashboardState>({
         bookings: [],
@@ -116,6 +117,28 @@ export default function DashboardPage() {
         }
     };
 
+    const handleCancelBooking = async (bookingId: string, e: React.MouseEvent) => {
+        e.stopPropagation(); // Stop clicking through to the details page
+        if (!confirm("Are you sure you want to cancel this booking? This action cannot be undone.")) return;
+
+        try {
+            await api.put(`/bookings/${bookingId}/cancel`);
+            
+            // Update UI immediately without refresh
+            setData(prev => ({
+                ...prev,
+                bookings: prev.bookings.map(b => 
+                    b._id === bookingId ? { ...b, status: 'cancelled' } : b
+                )
+            }));
+            
+            toast.success("Booking cancelled successfully.");
+        } catch (err: any) {
+            console.error(err);
+            toast.error(err.response?.data?.message || "Failed to cancel booking.");
+        }
+    };
+
     const handleDelete = async (id: string, e: React.MouseEvent) => {
         e.stopPropagation(); // Prevents clicking the card when deleting
         if (!confirm("Are you sure you want to permanently delete this listing? This action cannot be undone.")) return;
@@ -183,12 +206,19 @@ export default function DashboardPage() {
                                 <button onClick={() => setBookingFilter('pending')} className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${bookingFilter === 'pending' ? 'bg-yellow-100 text-yellow-800 border-yellow-200' : 'bg-white text-gray-500 border-gray-200 hover:border-yellow-400'}`}>
                                     <Clock size={14} /> Pending
                                 </button>
+                                <button onClick={() => setBookingFilter('cancelled')} className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${bookingFilter === 'cancelled' ? 'bg-red-100 text-red-800 border-red-200' : 'bg-white text-gray-500 border-gray-200 hover:border-red-400'}`}>
+                                    <XCircle size={14} /> Cancelled
+                                </button>
                             </div>
 
                             {filteredBookings.length > 0 ? (
                                 <div className="grid grid-cols-1 gap-6">
                                     {filteredBookings.map((booking) => (
-                                        <Link href={`/listings/${booking.listing._id}`} key={booking._id} className="bg-white border border-gray-200 p-6 flex flex-col md:flex-row gap-6 shadow-sm hover:shadow-md transition-shadow group">
+                                        <div 
+                                            key={booking._id} 
+                                            onClick={() => router.push(`/listings/${booking.listing._id}`)}
+                                            className="bg-white border border-gray-200 p-6 flex flex-col md:flex-row gap-6 shadow-sm hover:shadow-md transition-shadow group cursor-pointer"
+                                        >
                                             <div className="w-full md:w-48 h-32 overflow-hidden bg-gray-100 relative">
                                                 <img src={booking.listing.image.url} alt={booking.listing.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                                             </div>
@@ -205,13 +235,26 @@ export default function DashboardPage() {
                                                         <span className="block font-bold text-deepNavy uppercase text-xs tracking-widest mb-1">Dates</span>
                                                         <span className="text-mutedGrey font-serif flex items-center gap-2"><Calendar size={12} /> {formatDate(booking.startDate)} — {formatDate(booking.endDate)}</span>
                                                     </div>
-                                                    <div className="text-right">
-                                                        <span className="block font-bold text-deepNavy uppercase text-xs tracking-widest mb-1">Total</span>
-                                                        <span className="text-deepNavy font-serif font-bold flex items-center gap-1 justify-end">₹{booking.totalPrice.toLocaleString('en-IN')}</span>
+                                                    
+                                                    <div className="flex items-center gap-4">
+                                                        {/* ✅ Cancel Button (Only visible if NOT cancelled) */}
+                                                        {booking.status !== 'cancelled' && (
+                                                            <button 
+                                                                onClick={(e) => handleCancelBooking(booking._id, e)}
+                                                                className="px-3 py-1 text-xs font-bold text-red-600 uppercase tracking-wider border border-red-200 rounded hover:bg-red-50 transition-colors"
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                        )}
+
+                                                        <div className="text-right">
+                                                            <span className="block font-bold text-deepNavy uppercase text-xs tracking-widest mb-1">Total</span>
+                                                            <span className="text-deepNavy font-serif font-bold flex items-center gap-1 justify-end">₹{booking.totalPrice.toLocaleString('en-IN')}</span>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
-                                        </Link>
+                                        </div>
                                     ))}
                                 </div>
                             ) : (
