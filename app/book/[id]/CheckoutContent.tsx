@@ -18,7 +18,6 @@ import Footer from '@/components/footer/Footer';
 // --- Configuration ---
 // In a real app, use your environment variable: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
-const pathname = usePathname();
 // --- Components ---
 
 // 1. Order Summary Component (The "Receipt" view)
@@ -192,7 +191,7 @@ export default function CheckoutContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const { user, loading: authLoading } = useAuth();
-
+    const pathname = usePathname();
     // Query Params
     const checkInParam = searchParams.get('checkIn');
     const checkOutParam = searchParams.get('checkOut');
