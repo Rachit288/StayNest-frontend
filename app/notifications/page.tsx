@@ -195,8 +195,10 @@ export default function NotificationsPage() {
   const handleNotificationClick = (note: Notification) => {
     markAsRead(note._id, note.isRead);
     // Logic to redirect based on type
-    if (note.relatedModel === 'Booking') router.push('/trips'); // Or specific booking ID
+    if (note.relatedModel === 'Booking') router.push('/dashboard'); 
+    else if(note.relatedModel === 'Message') router.push('/inbox');
     else if (note.relatedModel === 'Listing' && note.relatedId) router.push(`/listings/${note.relatedId._id}`);
+     
   };
 
   // --- Render ---
@@ -208,7 +210,7 @@ export default function NotificationsPage() {
       {/* Navigation (Simple version for clean page) */}
       <nav className="w-full h-20 bg-white border-b border-gray-200 flex items-center justify-between px-6 lg:px-12 sticky top-0 z-50">
         <Link href="/" className="font-serif text-2xl font-bold tracking-wider hover:text-goldAccent transition-colors">
-          ROAM<span className="text-goldAccent">.</span>
+          StayNest<span className="text-goldAccent">.</span>
         </Link>
         <div className="flex items-center gap-4">
           <Link href="/dashboard" className="text-xs font-bold uppercase tracking-widest text-mutedGrey hover:text-deepNavy transition-colors">

@@ -30,7 +30,7 @@ interface Conversation {
 }
 
 // --- Configuration ---
-const SOCKET_URL = "http://localhost:8080";
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL;
 
 export default function InboxContent() {
     // --- State ---
@@ -228,7 +228,7 @@ export default function InboxContent() {
                         <X size={24} />
                     </button>
                 </div>
-               
+
 
                 {/* List */}
                 <div className="flex-1 overflow-y-auto no-scrollbar">

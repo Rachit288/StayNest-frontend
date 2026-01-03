@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { usePathname, useParams } from "next/navigation"; // To detect context
 import { MessageCircle, X, Send, Sparkles, Loader2 } from "lucide-react";
 import ReactMarkdown from 'react-markdown';
 import api from "@/lib/axios"; // Use your configured axios instance
+import { useParams } from "next/navigation";
 
 // Type for chat messages
 type Message = {
@@ -14,6 +14,7 @@ type Message = {
 };
 
 export default function ChatWidget() {
+  const params = useParams();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     { id: "1", sender: "bot", text: "Welcome to StayNest Concierge. How may I assist in planning your journey today?" }
@@ -21,10 +22,7 @@ export default function ChatWidget() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  // --- Context Detection ---
-  const pathname = usePathname();
-  const params = useParams();
+  const currentListingId = params?.id as string | undefined;
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -41,22 +39,10 @@ export default function ChatWidget() {
     setLoading(true);
 
     try {
-      // 2. Determine Page Context
-      let pageContext = "general";
-      let listingId = null;
-
-      if (pathname.startsWith('/listings/') && params.id) {
-        pageContext = "listing";
-        listingId = params.id;
-      } else if (pathname.startsWith('/book')) {
-        pageContext = "booking";
-      }
-
       // 3. Call Node.js Backend (which calls Python)
       const response = await api.post("/ai/chat", {
         message: userMsg.text,
-        page_context: pageContext,
-        listing_id: listingId
+        listing_id: currentListingId || null
       });
 
       // 4. Add Bot Response
@@ -76,11 +62,11 @@ export default function ChatWidget() {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-[100] flex flex-col items-end font-sans">
+    <div className="fixed bottom-6 right-6 z-100 flex flex-col items-end font-sans">
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="mb-4 w-80 sm:w-96 h-[500px] bg-white rounded-xl shadow-2xl border border-gray-100 flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 fade-in duration-300">
+        <div className="mb-4 w-80 sm:w-96 h-125 bg-white rounded-xl shadow-2xl border border-gray-100 flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 fade-in duration-300">
 
           {/* Header */}
           <div className="bg-deepNavy p-4 flex justify-between items-center text-white border-b-2 border-goldAccent">
@@ -104,8 +90,8 @@ export default function ChatWidget() {
               <div key={msg.id} className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}>
                 <div
                   className={`max-w-[85%] p-3 text-sm leading-relaxed shadow-sm ${msg.sender === "user"
-                      ? "bg-deepNavy text-white rounded-2xl rounded-tr-sm"
-                      : "bg-white border border-gray-100 text-deepNavy rounded-2xl rounded-tl-sm"
+                    ? "bg-deepNavy text-white rounded-2xl rounded-tr-sm"
+                    : "bg-white border border-gray-100 text-deepNavy rounded-2xl rounded-tl-sm"
                     }`}
                 >
                   <ReactMarkdown
@@ -173,9 +159,9 @@ export default function ChatWidget() {
       {/* Toggle Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`h-14 w-14 rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-105 active:scale-95 border-2 z-[100] ${isOpen
-            ? "bg-white text-deepNavy border-deepNavy rotate-90"
-            : "bg-deepNavy text-goldAccent border-goldAccent hover:rotate-12"
+        className={`h-14 w-14 rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-105 active:scale-95 border-2 z-100 ${isOpen
+          ? "bg-white text-deepNavy border-deepNavy rotate-90"
+          : "bg-deepNavy text-goldAccent border-goldAccent hover:rotate-12"
           }`}
       >
         {isOpen ? <X size={24} /> : <MessageCircle size={28} />}
