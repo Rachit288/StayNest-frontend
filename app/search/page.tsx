@@ -36,6 +36,8 @@ interface Suggestion {
     place_name: string;
 }
 
+const DEFAULT_CENTER: [number, number] = [40.7128, -74.0060];
+
 function SearchContent() {
     const searchParams = useSearchParams();
     const urlLocation = searchParams.get('location');
@@ -55,7 +57,7 @@ function SearchContent() {
     const [showSuggestions, setShowSuggestions] = useState(false);
 
     // --- UI State ---
-    const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
+    const [mapCenter, setMapCenter] = useState<[number, number] | null>(DEFAULT_CENTER);
     const [searchLocation, setSearchLocation] = useState<string>("");
     const [isInputFocused, setIsInputFocused] = useState(false);
 
@@ -119,11 +121,32 @@ function SearchContent() {
 
             const { data } = await api.get(`/listings/searchListings`, { params });
 
-            setResults(data.results || []);
+            const validResults = (data.results || []).filter((item: SearchResult) =>
+                item.geometry &&
+                item.geometry.coordinates &&
+                !isNaN(item.geometry.coordinates[0]) &&
+                !isNaN(item.geometry.coordinates[1])
+            );
 
-            if (data.searchCenter && data.searchCenter.coordinates) {
-                const [lng, lat] = data.searchCenter.coordinates;
-                setMapCenter([lat, lng]);
+            setResults(validResults);
+
+            if (data.searchCenter &&
+                Array.isArray(data.searchCenter.coordinates) &&
+                data.searchCenter.coordinates.length === 2
+            ) {
+                const [lng, lat] = data.searchCenter.coordinates; // GeoJSON is [lng, lat]
+
+                if (!isNaN(lat) && !isNaN(lng)) {
+                    setMapCenter([lat, lng]);
+                } else {
+                    setMapCenter(DEFAULT_CENTER);
+                }
+            } else if (validResults.length > 0) {
+                const firstRes = validResults[0];
+                setMapCenter([firstRes.geometry.coordinates[1], firstRes.geometry.coordinates[0]]);
+            } else {
+                // No results? Stay in NYC
+                setMapCenter(DEFAULT_CENTER);
             }
         } catch (err) {
             console.error("Search failed", err);
