@@ -4,6 +4,7 @@ import React, { Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { RotateCcw, AlertCircle, MessageSquare } from 'lucide-react'; // Using Lucide to match your app
 import Footer from '@/components/footer/Footer';
+import Link from 'next/link';
 
 function FailureContent() {
   const searchParams = useSearchParams();
@@ -18,9 +19,9 @@ function FailureContent() {
 
       {/* Navigation */}
       <nav className="w-full h-20 bg-white border-b border-gray-200 flex items-center justify-center z-50">
-        <a href="/" className="font-serif text-2xl font-bold tracking-wider hover:text-goldAccent transition-colors">
+        <Link href="/" className="font-serif text-2xl font-bold tracking-wider hover:text-goldAccent transition-colors">
           StayNest<span className="text-goldAccent">.</span>
-        </a>
+        </Link>
       </nav>
 
       <main className="flex-1 container mx-auto px-6 py-16 max-w-2xl flex items-center justify-center">

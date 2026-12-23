@@ -256,7 +256,7 @@ export default function CreateListingPage() {
                     </div>
                     <h1 className="font-serif text-4xl mb-4">Sanctuary Created</h1>
                     <p className="text-mutedGrey text-lg mb-8">
-                        Your property "{formData.title}" has been successfully listed. It is now visible to travelers worldwide.
+                        Your property &quot;{formData.title}&quot; has been successfully listed. It is now visible to travelers worldwide.
                     </p>
                     <div className="flex flex-col gap-4">
                         <button
@@ -356,7 +356,7 @@ export default function CreateListingPage() {
 
                                 <div>
                                     <h1 className="font-serif text-3xl md:text-4xl text-deepNavy mb-2">Location</h1>
-                                    <p className="text-mutedGrey text-sm mb-6">We'll use this to pinpoint your property on the map.</p>
+                                    <p className="text-mutedGrey text-sm mb-6">We&apos;ll use this to pinpoint your property on the map.</p>
                                     <div className="space-y-6">
                                         <input name="address" value={formData.address} onChange={handleInputChange} placeholder="Street Address" className="w-full bg-transparent border-b border-gray-300 py-3 font-serif text-lg focus:outline-none focus:border-deepNavy transition-colors" />
                                         <div className="grid grid-cols-2 gap-6">

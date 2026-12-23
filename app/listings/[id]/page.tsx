@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import "react-datepicker/dist/react-datepicker.css";
 import toast from 'react-hot-toast';
-import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import DateRangePicker from '@/components/DateRangePicker';
 import Footer from '@/components/footer/Footer';
@@ -87,7 +86,7 @@ export default function PropertyPage() {
         // Convert ranges to a flat array of disabled dates
         const disabledDates: Date[] = [];
         ranges.forEach((range) => {
-          let current = new Date(range.startDate);
+          const current = new Date(range.startDate);
           const end = new Date(range.endDate);
           while (current <= end) {
             disabledDates.push(new Date(current));
@@ -370,7 +369,7 @@ export default function PropertyPage() {
             {/* Description */}
             <section>
               <div className="flex items-baseline gap-4 mb-8 border-b border-gray-200 pb-8">
-                <span className="text-4xl font-serif italic text-goldAccent">"</span>
+                <span className="text-4xl font-serif italic text-goldAccent">&quot;</span>
                 <h2 className="font-serif text-3xl md:text-4xl text-deepNavy">
                   {listing.description.replace(/<br\s*\/?>/gi, ' ').split('.')[0]}.
                 </h2>
@@ -496,7 +495,7 @@ export default function PropertyPage() {
                           </button>
                         )}
                       </div>
-                      <p className="text-mutedGrey text-sm leading-relaxed">"{review.comment}"</p>
+                      <p className="text-mutedGrey text-sm leading-relaxed">&quot;{review.comment}&quot;</p>
                     </div>
                   ))}
                 </div>

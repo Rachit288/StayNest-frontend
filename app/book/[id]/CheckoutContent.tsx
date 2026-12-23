@@ -14,6 +14,7 @@ import { useAuth } from '@/context/AuthContext';
 import toast from 'react-hot-toast';
 import api from '@/lib/axios';
 import Footer from '@/components/footer/Footer';
+import Link from 'next/link';
 
 // --- Configuration ---
 // In a real app, use your environment variable: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
@@ -345,9 +346,9 @@ export default function CheckoutContent() {
             {/* Header */}
             <header className="bg-white border-b border-gray-200 h-20 flex items-center sticky top-0 z-50">
                 <div className="container mx-auto px-6 lg:px-12 flex justify-between items-center">
-                    <a href="/" className="font-serif text-2xl font-bold tracking-wider hover:text-goldAccent transition-colors">
+                    <Link href="/" className="font-serif text-2xl font-bold tracking-wider hover:text-goldAccent transition-colors">
                         StayNest<span className="text-goldAccent">.</span>
-                    </a>
+                    </Link>
                     <div className="text-xs font-bold uppercase tracking-widest text-[#6A6A6A] flex items-center gap-2">
                         Secure Checkout <i className="fa-solid fa-lock text-goldAccent"></i>
                     </div>
@@ -367,7 +368,7 @@ export default function CheckoutContent() {
                                 <i className="fa-solid fa-chevron-left text-xs"></i> Return to Listing
                             </button>
                             <h1 className="font-serif text-4xl text-deepNavy mb-2">Confirm and pay</h1>
-                            <p className="text-[#6A6A6A]">You won't be charged until you review this request.</p>
+                            <p className="text-[#6A6A6A]">You won&apos;t be charged until you review this request.</p>
                         </div>
 
                         {/* Render Stripe if clientSecret exists, else show Loading/Placeholder */}
