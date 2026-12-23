@@ -118,7 +118,7 @@ export default function SuccessContent() {
         <div className="bg-white max-w-md w-full p-12 shadow-xl text-center border-t-4 border-red-500">
           <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-6" />
           <h2 className="font-serif text-2xl text-deepNavy mb-2">Payment Issue</h2>
-          <p className="text-mutedGrey mb-8">We couldn't confirm your booking. Please try again.</p>
+          <p className="text-mutedGrey mb-8">We couldn&apos;t confirm your booking. Please try again.</p>
           <Link href="/" className="bg-deepNavy text-white py-4 px-8 uppercase text-xs font-bold tracking-widest">
             Return Home
           </Link>
@@ -134,7 +134,7 @@ export default function SuccessContent() {
           <Check className="w-10 h-10 text-goldAccent" />
         </div>
         <h1 className="font-serif text-4xl text-deepNavy mb-6">
-          You're going to {booking?.listing?.location || "your sanctuary"}!
+          You&apos;re going to {booking?.listing?.location || "your sanctuary"}!
         </h1>
         <p className="text-mutedGrey mb-10">Your reservation is confirmed. Get ready for an unforgettable stay.</p>
         <div className="space-y-4">
