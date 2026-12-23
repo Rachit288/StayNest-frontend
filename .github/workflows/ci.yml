@@ -1,0 +1,67 @@
+# StayNest-frontend/.github/workflows/ci.yml
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # NEXT_PUBLIC_* values are baked into the bundle at build time. These are placeholders,
+    # not secrets: the build only needs them to exist.
+    env:
+      NEXT_PUBLIC_BACKEND_URL: /api/v1
+      NEXT_PUBLIC_SOCKET_URL: "/"
+      NEXT_PUBLIC_MAPTILER_KEY: ci-placeholder
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_ci_placeholder
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # next build also type-checks the project
+      - name: Build
+        run: npm run build
+
+      - name: Dependency audit
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          build-args: |
+            NEXT_PUBLIC_BACKEND_URL=/api/v1
+            NEXT_PUBLIC_SOCKET_URL=/
+            NEXT_PUBLIC_MAPTILER_KEY=ci-placeholder
+            NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_ci_placeholder
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
