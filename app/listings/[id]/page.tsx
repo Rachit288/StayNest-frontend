@@ -87,7 +87,7 @@ export default function PropertyPage() {
         // Convert ranges to a flat array of disabled dates
         const disabledDates: Date[] = [];
         ranges.forEach((range) => {
-          let current = new Date(range.startDate);
+          const current = new Date(range.startDate);
           const end = new Date(range.endDate);
           while (current <= end) {
             disabledDates.push(new Date(current));

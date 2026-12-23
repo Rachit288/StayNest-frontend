@@ -36,7 +36,7 @@ export default function SuccessContent() {
 
     let attempts = 0;
     const maxAttempts = 20;
-    let isMounted = true;
+    const isMounted = true;
 
     const checkBooking = async () => {
       try {
